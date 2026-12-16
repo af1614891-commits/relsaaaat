@@ -1,5 +1,4 @@
 {
-  "latestVersion": "1.2.1",
-  "versionCode": 121,
-  "releaseNotes": "إصلاح خطأ ترجمة Path.quadTo في VideoRenderEngine.java لإتمام بناء APK بنجاح."
+  "version": "1.2.4",
+  "releaseNotes": "Complete flat ZIP with all updates: dynamic lecture title top-center, Dr. Ahmed Yahya Ismail bottom-center, green grid background for Quran verses, word-synced highlight box on spoken words & Quran words, context-matched animations."
 }

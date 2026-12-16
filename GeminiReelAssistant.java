@@ -132,14 +132,16 @@ public class GeminiReelAssistant {
 
         String trimmedNotes = notes.length() > 14000 ? notes.substring(0, 14000) : notes;
 
-        String prompt = "أنت مساعد خبير لتحرير مقاطع Reels عمودية بأسلوب النور الهادي (Warm Editorial).\n"
+        String prompt = "أنت مساعد خبير لتحرير مقاطع Reels عمودية (9:16) بأسلوب بصري ديناميكي متوافق مع سياق كل محاضرة.\n"
                 + "مدة الفيديو الكلية: " + durationSec + " ثانية.\n"
                 + "النص أو التفريغ الزمني المدخل:\n" + trimmedNotes + "\n\n"
                 + "المطلوب بدقة:\n"
                 + "1. استخرج أفضل 1 إلى 4 مقاطع دسمة ومكتملة الفكرة والقصة (تبدأ بجملة جاذبة، وتستوفي الشرح أو الدليل أو الحديث بالكامل، وتنتهي بخاتمة واضحة دون بتر).\n"
                 + "2. الطول الإلزامي لكل مقطع: يجب أن تتراوح مدة كل مقطع بين " + safeMinSec + " ثانية كحد أدنى و " + safeMaxSec + " ثانية كحد أقصى (المدة المثالية حوالي " + idealSec + " ثانية). لا تختر مقاطع قصيرة أقل من " + safeMinSec + " ثانية طالما مدة الفيديو تسمح بذلك، بل ادمج الجمل المترابطة في نفس الموضوع لتكوين ريل طويل ومُشبع.\n"
-                + "3. أعد JSON فقط بصيغة كائن يحتوي على مصفوفة \"reels\" أو مصفوفة مباشرة، وكل عنصر يحتوي على:\n"
+                + "3. لكل مقطع، استخرج عنوان المحاضرة الفعلي الموجود في النص أو المناسب لموضوع المقطع (بدون تثبيت عنوان سابق).\n"
+                + "4. أعد JSON فقط بصيغة كائن يحتوي على مصفوفة \"reels\" أو مصفوفة مباشرة، وكل عنصر يحتوي على:\n"
                 + "- \"index\": رقم المقطع (1 إلى 4)\n"
+                + "- \"lectureTitle\": عنوان المحاضرة الفعلي أو موضوع المقطع المستخرج من النص\n"
                 + "- \"startSec\": وقت البداية بالثواني (رقم مستخرج بدقة من التوقيت [mm:ss] في النص إن وجد، وإلا 0)\n"
                 + "- \"endSec\": وقت النهاية بالثواني (بحيث يكون endSec - startSec بين " + safeMinSec + " و " + safeMaxSec + " ثانية، أو startSec + " + idealSec + " إن لم توجد توقيتات)\n"
                 + "- \"reason\": سبب قصير باللغة العربية يوضح الفكرة الكاملة للمقطع\n"
@@ -353,12 +355,13 @@ public class GeminiReelAssistant {
             long startMs = parseFlexibleTimeMs(item, "startSec", "startTime", -1L);
             long endMs = parseFlexibleTimeMs(item, "endSec", "endTime", -1L);
             String reason = item.optString("reason", "مقطع مرشح بواسطة Gemini").trim();
+            String lectureTitle = item.optString("lectureTitle", item.optString("title", item.optString("topic", ""))).trim();
             String captionText = item.optString("captionText", "").trim();
             if (captionText.isEmpty()) {
                 captionText = item.optString("text", "").trim();
             }
             if (!captionText.isEmpty()) {
-                parsed.add(new ReelModels.GeminiSuggestion(idx, startMs, endMs, reason, captionText));
+                parsed.add(new ReelModels.GeminiSuggestion(idx, startMs, endMs, reason, captionText, lectureTitle));
             }
         }
         return parsed;

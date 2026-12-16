@@ -36,7 +36,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     private static final int REQ_PICK_VIDEO = 101;
-    private static final String CURRENT_VERSION = "1.2.1";
+    private static final String CURRENT_VERSION = "1.2.2";
     private static final String PREFS_NAME = "reels_studio_prefs_v1";
     private static final String KEY_API = "saved_gemini_api_key";
     private static final String KEY_TRANSCRIPT = "saved_transcript_text";
@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
         titleCol.addView(appTitle);
 
         TextView subTitle = new TextView(this);
-        subTitle.setText("إصدار 1.2.1 • محرك موشن جرافيك بالمسارات • رندر سريع");
+        subTitle.setText("إصدار 1.2.2 • محرك موشن جرافيك بالمسارات • رندر سريع");
         subTitle.setTextColor(Color.parseColor("#34D399"));
         subTitle.setTextSize(12f);
         titleCol.addView(subTitle);
@@ -280,7 +280,7 @@ public class MainActivity extends Activity {
 
         // Status Card
         statusBox = new TextView(this);
-        statusBox.setText("جاهز (v1.2.1): محرك موشن جرافيك فيكتور مخصص لكل جملة + رندر سريع بالهاردوير + مقاطع طويلة (55–90 ثانية).");
+        statusBox.setText("جاهز (v1.2.2): محرك موشن جرافيك فيكتور مخصص لكل جملة + رندر سريع بالهاردوير + مقاطع طويلة (55–90 ثانية).");
         statusBox.setTextColor(Color.parseColor("#E2E8F0"));
         statusBox.setTextSize(13f);
         statusBox.setPadding(dp(14), dp(14), dp(14), dp(14));

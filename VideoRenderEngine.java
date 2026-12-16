@@ -130,8 +130,9 @@ public class VideoRenderEngine {
         long durationMs = Math.max(1500L, candidate.endMs - candidate.startMs);
         int totalFrames = Math.max(15, (int) ((durationMs / 1000.0) * FPS));
 
-        // Pre-render static "النور الهادي" background once for instant per-frame blitting
-        Bitmap staticBgBitmap = buildStaticBackgroundBitmap(candidate.id, kufiBold, sansArabicBold);
+        // Pre-render standard warm editorial background and Quran emerald grid background
+        Bitmap standardBgBitmap = buildStandardBackgroundBitmap(kufiBold);
+        Bitmap quranBgBitmap = buildQuranGreenGridBackgroundBitmap(kufiBold);
 
         MediaFormat encoderFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, OUT_W, OUT_H);
         encoderFormat.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
@@ -211,8 +212,32 @@ public class VideoRenderEngine {
 
                 if (canvas != null) {
                     try {
-                        // 1. Blit pre-rendered Warm Editorial ("النور الهادي") background
-                        canvas.drawBitmap(staticBgBitmap, 0f, 0f, null);
+                        boolean isQuranFrame = false;
+                        ReelModels.CaptionChunk activeChunk = null;
+                        long absNow = candidate.startMs + relMs;
+                        for (ReelModels.CaptionChunk c : candidate.chunks) {
+                            if (absNow >= c.startMs && absNow <= c.endMs) {
+                                activeChunk = c;
+                                break;
+                            }
+                        }
+                        if (activeChunk == null && !candidate.chunks.isEmpty()) {
+                            activeChunk = candidate.chunks.get(candidate.chunks.size() - 1);
+                        }
+                        isQuranFrame = (activeChunk != null) && activeChunk.isQuran;
+
+                        // 1. Dynamic background: Emerald Green + Square Grid for Quran verses, Warm Cream + Grid otherwise
+                        canvas.drawBitmap(isQuranFrame ? quranBgBitmap : standardBgBitmap, 0f, 0f, null);
+
+                        // Top-center dynamic Lecture Title & Bottom-center Speaker Name
+                        drawTopLectureTitleAndBottomSpeaker(
+                                canvas,
+                                candidate.lectureTitle,
+                                candidate.speakerName,
+                                isQuranFrame,
+                                kufiBold,
+                                sansArabicBold
+                        );
 
                         // 2. Speaker frame: smooth cubic ease-out shrink, then 100% STATIC (zero zoom oscillation)
                         float linearT = Math.max(0f, Math.min(1f, (relMs - SHRINK_TRIGGER_MS) / (float) SHRINK_DURATION_MS));
@@ -222,12 +247,12 @@ public class VideoRenderEngine {
                         float shrinkEase = 1f - (float) Math.pow(1f - linearT, 3.0);
 
                         float baseLeft = 72f;
-                        float baseTop = 175f;
+                        float baseTop = 195f;
                         float baseRight = OUT_W - 72f;
                         float baseBottom = 940f;
 
                         float targetLeft = OUT_W * 0.42f;
-                        float targetTop = 210f;
+                        float targetTop = 220f;
                         float targetRight = OUT_W - 64f;
                         float targetBottom = 730f;
 
@@ -258,19 +283,7 @@ public class VideoRenderEngine {
                         }
                         canvas.drawRoundRect(speakerRect, 36f, 36f, speakerBorderPaint);
 
-                        // 3. Active Caption Chunk & Scene-Adaptive Non-Emoji Geometric Animation
-                        ReelModels.CaptionChunk activeChunk = null;
-                        long absNow = candidate.startMs + relMs;
-                        for (ReelModels.CaptionChunk c : candidate.chunks) {
-                            if (absNow >= c.startMs && absNow <= c.endMs) {
-                                activeChunk = c;
-                                break;
-                            }
-                        }
-                        if (activeChunk == null && !candidate.chunks.isEmpty()) {
-                            activeChunk = candidate.chunks.get(candidate.chunks.size() - 1);
-                        }
-
+                        // 3. Scene-Adaptive Non-Emoji Motion Graphics synchronized to speech meaning
                         int sceneVariant = (activeChunk != null) ? activeChunk.sceneVariant : 0;
                         long chunkStartForScene = (activeChunk != null) ? activeChunk.startMs : candidate.startMs;
                         long chunkElapsedForScene = Math.max(0L, absNow - chunkStartForScene);
@@ -278,7 +291,7 @@ public class VideoRenderEngine {
                             drawMotionGraphicScene(
                                     canvas,
                                     OUT_W * 0.235f,
-                                    470f,
+                                    475f,
                                     frameIndex,
                                     chunkElapsedForScene,
                                     sceneVariant,
@@ -290,35 +303,35 @@ public class VideoRenderEngine {
                             );
                         }
 
-                        // 4. Caption Card with Fade + Pop Entrance & Mixed Arabic Typography
+                        // 4. Caption Card with Mixed Arabic Typography & Spoken-Word Highlight Box
                         String captionStr = (activeChunk != null) ? activeChunk.text : candidate.captionText;
-                        boolean isQuran = (activeChunk != null) && activeChunk.isQuran;
+                        boolean isQuran = isQuranFrame;
                         long chunkStart = (activeChunk != null) ? activeChunk.startMs : candidate.startMs;
                         long chunkEnd = (activeChunk != null) ? activeChunk.endMs : candidate.endMs;
                         long chunkElapsed = Math.max(0L, absNow - chunkStart);
                         long chunkDur = Math.max(400L, chunkEnd - chunkStart);
 
-                        float entranceT = Math.min(1f, chunkElapsed / 210f);
+                        float entranceT = Math.min(1f, chunkElapsed / 200f);
                         float popEase = 1f - (float) Math.pow(1f - entranceT, 3.0);
-                        int alpha = Math.max(30, Math.min(255, (int) (popEase * 255f)));
-                        float slideY = (1f - popEase) * 22f;
-                        float popScale = 0.94f + (0.06f * popEase);
+                        int alpha = Math.max(35, Math.min(255, (int) (popEase * 255f)));
+                        float slideY = (1f - popEase) * 18f;
+                        float popScale = 0.95f + (0.05f * popEase);
 
-                        RectF captionBox = new RectF(72f, 1020f, OUT_W - 72f, 1680f);
+                        RectF captionBox = new RectF(72f, 1020f, OUT_W - 72f, 1650f);
 
                         canvas.save();
                         canvas.translate(0f, slideY);
                         canvas.scale(popScale, popScale, captionBox.centerX(), captionBox.centerY());
 
                         RectF shadowBox = new RectF(captionBox.left + 6f, captionBox.top + 12f, captionBox.right + 6f, captionBox.bottom + 12f);
-                        captionShadowPaint.setAlpha((int) (28 * popEase));
+                        captionShadowPaint.setAlpha((int) (32 * popEase));
                         canvas.drawRoundRect(shadowBox, 32f, 32f, captionShadowPaint);
 
                         if (isQuran) {
-                            captionBoxPaint.setColor(Color.parseColor("#1B5E4B"));
-                            captionBorderPaint.setColor(Color.parseColor("#C59B38"));
+                            captionBoxPaint.setColor(Color.parseColor("#0F4C3A"));
+                            captionBorderPaint.setColor(Color.parseColor("#E5B94C"));
                             captionTextPaint.setTypeface(naskhBold);
-                            captionTextPaint.setTextSize(60f);
+                            captionTextPaint.setTextSize(62f);
                             captionTextPaint.setColor(Color.parseColor("#FAF7F2"));
                         } else {
                             captionBoxPaint.setColor(Color.parseColor("#FAF7F2"));
@@ -336,7 +349,7 @@ public class VideoRenderEngine {
 
                         innerBarPaint.setAlpha(alpha);
                         canvas.drawRoundRect(
-                                new RectF(captionBox.centerX() - 70f, captionBox.top + 28f, captionBox.centerX() + 70f, captionBox.top + 36f),
+                                new RectF(captionBox.centerX() - 72f, captionBox.top + 24f, captionBox.centerX() + 72f, captionBox.top + 32f),
                                 4f, 4f, innerBarPaint
                         );
 
@@ -353,13 +366,28 @@ public class VideoRenderEngine {
                         StaticLayout staticLayout = StaticLayout.Builder
                                 .obtain(styledCaption, 0, styledCaption.length(), captionTextPaint, textWidth)
                                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                                .setLineSpacing(16f, 1.18f)
+                                .setLineSpacing(18f, 1.22f)
                                 .setIncludePad(false)
                                 .build();
 
+                        float textX = captionBox.left + 42f;
+                        float textY = Math.max(captionBox.top + 48f, captionBox.centerY() - (staticLayout.getHeight() / 2f) + 6f);
+
+                        // Draw animated highlight box right around the word currently being spoken
+                        drawActiveWordBox(
+                                canvas,
+                                staticLayout,
+                                captionStr,
+                                isQuran,
+                                chunkElapsed,
+                                chunkDur,
+                                textX,
+                                textY,
+                                alpha
+                        );
+
                         canvas.save();
-                        float textY = captionBox.centerY() - (staticLayout.getHeight() / 2f) + 8f;
-                        canvas.translate(captionBox.left + 42f, Math.max(captionBox.top + 48f, textY));
+                        canvas.translate(textX, textY);
                         staticLayout.draw(canvas);
                         canvas.restore();
 
@@ -368,7 +396,6 @@ public class VideoRenderEngine {
                         inputSurface.unlockCanvasAndPost(canvas);
                     }
                 }
-
                 if (ownsBitmap && sourceFrame != null) {
                     sourceFrame.recycle();
                 }
@@ -386,7 +413,8 @@ public class VideoRenderEngine {
             if (fallbackRetriever != null) {
                 try { fallbackRetriever.release(); } catch (Throwable ignored) {}
             }
-            if (!staticBgBitmap.isRecycled()) staticBgBitmap.recycle();
+            if (!standardBgBitmap.isRecycled()) standardBgBitmap.recycle();
+            if (!quranBgBitmap.isRecycled()) quranBgBitmap.recycle();
             try { inputSurface.release(); } catch (Throwable ignored) {}
             try { encoder.stop(); } catch (Throwable ignored) {}
             encoder.release();
@@ -428,7 +456,7 @@ public class VideoRenderEngine {
         );
     }
 
-    private static Bitmap buildStaticBackgroundBitmap(String clipId, Typeface kufiBold, Typeface sansArabicBold) {
+    private static Bitmap buildStandardBackgroundBitmap(Typeface kufiBold) {
         Bitmap bmp = Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
 
@@ -442,7 +470,7 @@ public class VideoRenderEngine {
         canvas.drawRect(0f, 0f, OUT_W, OUT_H, bgPaint);
 
         Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        gridPaint.setColor(Color.argb(22, 27, 94, 75));
+        gridPaint.setColor(Color.argb(24, 27, 94, 75));
         gridPaint.setStrokeWidth(2f);
         gridPaint.setStyle(Paint.Style.STROKE);
         for (float gx = 0f; gx <= OUT_W; gx += 120f) {
@@ -453,34 +481,120 @@ public class VideoRenderEngine {
         }
 
         Paint stipplePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        stipplePaint.setColor(Color.argb(32, 197, 155, 56));
+        stipplePaint.setColor(Color.argb(30, 197, 155, 56));
         stipplePaint.setStyle(Paint.Style.FILL);
-        for (int s = 0; s < 36; s++) {
+        for (int s = 0; s < 32; s++) {
             float sx = ((s * 293) % (OUT_W - 80)) + 40f;
             float sy = ((s * 509) % (OUT_H - 120)) + 60f;
-            canvas.drawCircle(sx, sy, 3.2f, stipplePaint);
+            canvas.drawCircle(sx, sy, 3f, stipplePaint);
         }
-
-        Paint badgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        badgePaint.setColor(Color.parseColor("#1B5E4B"));
-        RectF headerPill = new RectF(72f, 76f, 340f, 134f);
-        canvas.drawRoundRect(headerPill, 20f, 20f, badgePaint);
-
-        TextPaint headerTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        headerTextPaint.setTypeface(kufiBold);
-        headerTextPaint.setColor(Color.parseColor("#FAF7F2"));
-        headerTextPaint.setTextSize(30f);
-        canvas.drawText("النور الهادي", 112f, 114f, headerTextPaint);
-
-        TextPaint subHeaderPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        subHeaderPaint.setTypeface(sansArabicBold);
-        subHeaderPaint.setColor(Color.parseColor("#1B5E4B"));
-        subHeaderPaint.setTextSize(28f);
-        canvas.drawText(clipId, 366f, 114f, subHeaderPaint);
 
         return bmp;
     }
 
+    private static Bitmap buildQuranGreenGridBackgroundBitmap(Typeface kufiBold) {
+        Bitmap bmp = Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+
+        Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bgPaint.setShader(new LinearGradient(
+                0f, 0f, 0f, OUT_H,
+                Color.parseColor("#134E3D"),
+                Color.parseColor("#0B3529"),
+                Shader.TileMode.CLAMP
+        ));
+        canvas.drawRect(0f, 0f, OUT_W, OUT_H, bgPaint);
+
+        // Crisp square grid on green Quran screen
+        Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        gridPaint.setColor(Color.argb(42, 249, 217, 118));
+        gridPaint.setStrokeWidth(2.2f);
+        gridPaint.setStyle(Paint.Style.STROKE);
+        for (float gx = 0f; gx <= OUT_W; gx += 120f) {
+            canvas.drawLine(gx, 0f, gx, OUT_H, gridPaint);
+        }
+        for (float gy = 0f; gy <= OUT_H; gy += 120f) {
+            canvas.drawLine(0f, gy, OUT_W, gy, gridPaint);
+        }
+
+        Paint frameBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
+        frameBorder.setColor(Color.argb(90, 229, 185, 76));
+        frameBorder.setStrokeWidth(4f);
+        frameBorder.setStyle(Paint.Style.STROKE);
+        canvas.drawRoundRect(new RectF(28f, 28f, OUT_W - 28f, OUT_H - 28f), 44f, 44f, frameBorder);
+
+        return bmp;
+    }
+
+    private static void drawTopLectureTitleAndBottomSpeaker(
+            Canvas canvas,
+            String lectureTitle,
+            String speakerName,
+            boolean isQuranFrame,
+            Typeface kufiBold,
+            Typeface sansArabicBold
+    ) {
+        String titleStr = (lectureTitle == null || lectureTitle.trim().isEmpty())
+                ? ReelModels.DEFAULT_LECTURE_TITLE : lectureTitle.trim();
+        String speakerStr = (speakerName == null || speakerName.trim().isEmpty())
+                ? ReelModels.DEFAULT_SPEAKER_NAME : speakerName.trim();
+
+        // Top-center lecture title banner
+        TextPaint titlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        titlePaint.setTypeface(kufiBold);
+        titlePaint.setTextSize(34f);
+        titlePaint.setColor(isQuranFrame ? Color.parseColor("#F9D976") : Color.parseColor("#FAF7F2"));
+
+        float measuredTitle = Math.min(OUT_W - 140f, titlePaint.measureText(titleStr));
+        float pillW = Math.max(360f, measuredTitle + 72f);
+        float pillLeft = (OUT_W - pillW) / 2f;
+        RectF topPill = new RectF(pillLeft, 64f, pillLeft + pillW, 136f);
+
+        Paint topPillBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        topPillBg.setColor(isQuranFrame ? Color.parseColor("#082920") : Color.parseColor("#1B5E4B"));
+        canvas.drawRoundRect(topPill, 26f, 26f, topPillBg);
+
+        Paint topPillStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        topPillStroke.setColor(Color.parseColor("#C59B38"));
+        topPillStroke.setStrokeWidth(3f);
+        topPillStroke.setStyle(Paint.Style.STROKE);
+        canvas.drawRoundRect(topPill, 26f, 26f, topPillStroke);
+
+        StaticLayout titleLayout = StaticLayout.Builder
+                .obtain(titleStr, 0, titleStr.length(), titlePaint, Math.max(200, (int) (pillW - 36f)))
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setMaxLines(1)
+                .build();
+        canvas.save();
+        canvas.translate(topPill.left + 18f, topPill.centerY() - (titleLayout.getHeight() / 2f));
+        titleLayout.draw(canvas);
+        canvas.restore();
+
+        // Bottom-center speaker name ("د / أحمد يحيى إسماعيل")
+        TextPaint speakerPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        speakerPaint.setTypeface(sansArabicBold);
+        speakerPaint.setTextSize(34f);
+        speakerPaint.setColor(isQuranFrame ? Color.parseColor("#FAF7F2") : Color.parseColor("#1B5E4B"));
+
+        float spW = Math.min(OUT_W - 120f, speakerPaint.measureText(speakerStr));
+        float spPillW = Math.max(340f, spW + 64f);
+        float spLeft = (OUT_W - spPillW) / 2f;
+        RectF bottomPill = new RectF(spLeft, OUT_H - 156f, spLeft + spPillW, OUT_H - 86f);
+
+        Paint spBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        spBg.setColor(isQuranFrame ? Color.argb(180, 11, 53, 41) : Color.argb(225, 239, 232, 220));
+        canvas.drawRoundRect(bottomPill, 24f, 24f, spBg);
+
+        Paint spBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
+        spBorder.setColor(Color.parseColor("#C59B38"));
+        spBorder.setStrokeWidth(2.5f);
+        spBorder.setStyle(Paint.Style.STROKE);
+        canvas.drawRoundRect(bottomPill, 24f, 24f, spBorder);
+
+        float spTextX = bottomPill.centerX() - (Math.min(spW, spPillW - 24f) / 2f);
+        float spTextY = bottomPill.centerY() - ((speakerPaint.descent() + speakerPaint.ascent()) / 2f);
+        canvas.drawText(speakerStr, spTextX, spTextY, speakerPaint);
+    }
     /**
      * Hardware-accelerated sequential video frame decoder using MediaCodec + EGL14 + SurfaceTexture.
      * Decodes forward in a single pass instead of re-seeking from keyframes on every frame.
@@ -807,6 +921,89 @@ public class VideoRenderEngine {
      * Applies word-level golden highlighting for Qur'anic verses and Kufi bold emphasis
      * on the key focal word for standard speech chunks.
      */
+    private static List<int[]> extractWordBounds(String text) {
+        List<int[]> wordBounds = new ArrayList<>();
+        if (text == null) return wordBounds;
+        int len = text.length();
+        int idx = 0;
+        while (idx < len) {
+            while (idx < len && Character.isWhitespace(text.charAt(idx))) idx++;
+            if (idx >= len) break;
+            int start = idx;
+            while (idx < len && !Character.isWhitespace(text.charAt(idx))) idx++;
+            wordBounds.add(new int[]{start, idx});
+        }
+        return wordBounds;
+    }
+
+    private static int computeActiveWordIndex(List<int[]> wordBounds, long chunkElapsedMs, long chunkDurMs) {
+        if (wordBounds == null || wordBounds.isEmpty()) return 0;
+        float progress = Math.max(0f, Math.min(0.999f, chunkElapsedMs / (float) Math.max(350L, chunkDurMs)));
+        return Math.min(wordBounds.size() - 1, (int) (progress * wordBounds.size()));
+    }
+
+    private static void drawActiveWordBox(
+            Canvas canvas,
+            StaticLayout layout,
+            String text,
+            boolean isQuran,
+            long chunkElapsedMs,
+            long chunkDurMs,
+            float textX,
+            float textY,
+            int alpha
+    ) {
+        List<int[]> bounds = extractWordBounds(text);
+        if (bounds.isEmpty() || layout == null || layout.getLineCount() == 0) return;
+        int activeIdx = computeActiveWordIndex(bounds, chunkElapsedMs, chunkDurMs);
+        int[] wb = bounds.get(activeIdx);
+
+        int startLine = layout.getLineForOffset(wb[0]);
+        int endLine = layout.getLineForOffset(Math.max(wb[0], wb[1] - 1));
+        if (startLine != endLine) {
+            endLine = startLine;
+        }
+
+        float pStart = layout.getPrimaryHorizontal(wb[0]);
+        float pEnd = layout.getPrimaryHorizontal(wb[1]);
+        float minX = Math.min(pStart, pEnd);
+        float maxX = Math.max(pStart, pEnd);
+        if (Math.abs(maxX - minX) < 12f) {
+            maxX = minX + 64f;
+        }
+
+        float lineTop = textY + layout.getLineTop(startLine);
+        float lineBottom = textY + layout.getLineBottom(startLine);
+        float padX = 14f;
+        float padY = 6f;
+
+        RectF box = new RectF(
+                textX + minX - padX,
+                lineTop - padY,
+                textX + maxX + padX,
+                lineBottom + padY
+        );
+
+        Paint fillBox = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint strokeBox = new Paint(Paint.ANTI_ALIAS_FLAG);
+        strokeBox.setStyle(Paint.Style.STROKE);
+        strokeBox.setStrokeWidth(3.5f);
+
+        if (isQuran) {
+            fillBox.setColor(Color.argb((int) (alpha * 0.34f), 249, 217, 118));
+            strokeBox.setColor(Color.argb(alpha, 249, 217, 118));
+        } else {
+            fillBox.setColor(Color.argb((int) (alpha * 0.20f), 27, 94, 75));
+            strokeBox.setColor(Color.argb(alpha, 197, 155, 56));
+        }
+        fillBox.setStyle(Paint.Style.FILL);
+        canvas.drawRoundRect(box, 16f, 16f, fillBox);
+        canvas.drawRoundRect(box, 16f, 16f, strokeBox);
+    }
+
+    /**
+     * Applies word-by-word spoken highlighting & mixed Arabic fonts for both standard speech and Qur'anic verses.
+     */
     private static CharSequence buildStyledCaptionSequence(
             String text,
             boolean isQuran,
@@ -817,51 +1014,36 @@ public class VideoRenderEngine {
     ) {
         if (text == null || text.trim().isEmpty()) return "";
         SpannableString span = new SpannableString(text);
-        List<int[]> wordBounds = new ArrayList<>();
-        int len = text.length();
-        int idx = 0;
-        while (idx < len) {
-            while (idx < len && Character.isWhitespace(text.charAt(idx))) idx++;
-            if (idx >= len) break;
-            int start = idx;
-            while (idx < len && !Character.isWhitespace(text.charAt(idx))) idx++;
-            wordBounds.add(new int[]{start, idx});
-        }
+        List<int[]> wordBounds = extractWordBounds(text);
         if (wordBounds.isEmpty()) return span;
 
+        int activeWordIdx = computeActiveWordIndex(wordBounds, chunkElapsedMs, chunkDurMs);
+
         if (isQuran) {
-            float progress = Math.max(0f, Math.min(0.999f, chunkElapsedMs / (float) Math.max(350L, chunkDurMs)));
-            int activeWordIdx = Math.min(wordBounds.size() - 1, (int) (progress * wordBounds.size()));
             for (int w = 0; w < wordBounds.size(); w++) {
                 int[] b = wordBounds.get(w);
                 span.setSpan(new TypefaceSpan(naskhBold), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 if (w == activeWordIdx) {
-                    span.setSpan(new ForegroundColorSpan(Color.parseColor("#F9D976")), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                } else if (w < activeWordIdx) {
-                    span.setSpan(new ForegroundColorSpan(Color.parseColor("#EFE8DC")), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    span.setSpan(new ForegroundColorSpan(Color.parseColor("#FFE082")), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                } else {
+                    span.setSpan(new ForegroundColorSpan(Color.parseColor("#FAF7F2")), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
         } else {
-            int bestIdx = 0;
-            int bestLen = -1;
+            span.setSpan(new ForegroundColorSpan(Color.parseColor("#122620")), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             for (int w = 0; w < wordBounds.size(); w++) {
                 int[] b = wordBounds.get(w);
-                int wLen = b[1] - b[0];
-                if (wLen > bestLen) {
-                    bestLen = wLen;
-                    bestIdx = w;
+                if (w == activeWordIdx) {
+                    span.setSpan(new TypefaceSpan(kufiBold), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    span.setSpan(new ForegroundColorSpan(Color.parseColor("#1B5E4B")), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
-            int[] best = wordBounds.get(bestIdx);
-            span.setSpan(new TypefaceSpan(kufiBold), best[0], best[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            span.setSpan(new ForegroundColorSpan(Color.parseColor("#1B5E4B")), best[0], best[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return span;
     }
 
     /**
-     * Renders 10 custom, non-emoji vector motion-graphics scenes with keyframe entrance,
-     * golden glow aura, ambient particles, and semantic illustration synchronized to speech.
+     * Renders 10 custom, non-emoji vector motion-graphics scenes synchronized to speech context.
      */
     private static void drawMotionGraphicScene(
             Canvas canvas,
@@ -876,16 +1058,15 @@ public class VideoRenderEngine {
             Paint fillPaint,
             Paint accentPaint
     ) {
-        // Smooth keyframe entrance per scene change (0 -> 1 in 280ms)
-        float sceneEnterT = Math.min(1f, chunkElapsedMs / 280f);
+        float sceneEnterT = Math.min(1f, chunkElapsedMs / 260f);
         float sceneEase = 1f - (float) Math.pow(1f - sceneEnterT, 3.0);
-        float masterAlpha = visibilityEase * (0.25f + 0.75f * sceneEase);
+        float masterAlpha = visibilityEase * (0.28f + 0.72f * sceneEase);
 
-        int alpha = Math.max(20, Math.min(255, (int) (masterAlpha * 255f)));
+        int alpha = Math.max(24, Math.min(255, (int) (masterAlpha * 255f)));
         strokePaint.setAlpha(alpha);
         strokePaint.setStrokeCap(Paint.Cap.ROUND);
         strokePaint.setStrokeJoin(Paint.Join.ROUND);
-        fillPaint.setAlpha((int) (34 * masterAlpha));
+        fillPaint.setAlpha((int) (36 * masterAlpha));
         accentPaint.setAlpha(alpha);
 
         Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -900,300 +1081,173 @@ public class VideoRenderEngine {
 
         Paint cardStagePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         cardStagePaint.setStyle(Paint.Style.FILL);
-        cardStagePaint.setColor(Color.argb((int) (175 * masterAlpha), 250, 247, 242));
+        cardStagePaint.setColor(Color.argb((int) (185 * masterAlpha), 250, 247, 242));
 
         double t = frameIndex * 0.045;
-        float floatY = (float) Math.sin(frameIndex * 0.07) * 7f;
-        float scaleIn = 0.86f + 0.14f * sceneEase;
+        float floatY = (float) Math.sin(frameIndex * 0.07) * 6f;
+        float scaleIn = 0.88f + 0.12f * sceneEase;
 
         canvas.save();
         canvas.translate(cx, cy + floatY);
         canvas.scale(scaleIn, scaleIn);
 
-        // Editorial stage frame + soft golden radial aura
-        canvas.drawCircle(0f, 0f, 148f, glowPaint);
+        canvas.drawCircle(0f, 0f, 144f, glowPaint);
         RectF stageCard = new RectF(-156f, -210f, 156f, 210f);
         canvas.drawRoundRect(stageCard, 34f, 34f, cardStagePaint);
         canvas.drawRoundRect(stageCard, 34f, 34f, thinGoldPaint);
 
-        // Floating golden dust motes inside stage
-        for (int p = 0; p < 7; p++) {
-            float px = (float) Math.cos(t * 0.7 + p * 1.1) * (95f + (p % 3) * 18f);
-            float py = (float) Math.sin(t * 0.9 + p * 1.5) * (135f + (p % 2) * 22f);
-            float pr = 2.5f + (p % 3) * 1.2f;
-            accentPaint.setAlpha((int) ((110 + 90 * Math.sin(t + p)) * masterAlpha));
-            canvas.drawCircle(px, py, pr, accentPaint);
+        for (int p = 0; p < 6; p++) {
+            float angle = (float) (t * 0.55 + p * (Math.PI / 3.0));
+            float rad = 118f + (float) Math.sin(t * 1.4 + p) * 10f;
+            float px = (float) Math.cos(angle) * rad;
+            float py = (float) Math.sin(angle) * rad;
+            canvas.drawCircle(px, py, 3.8f, glowPaint);
         }
-        accentPaint.setAlpha(alpha);
 
-        int mode = Math.abs(variant) % 10;
+        int mode = ((variant % 10) + 10) % 10;
         switch (mode) {
             case 1: {
-                // Rub-el-Hizb Octagonal Star + Rotating Celestial Rays (Qur'anic Verses)
-                float pulse = 1f + 0.04f * (float) Math.sin(frameIndex * 0.09);
-                canvas.scale(pulse, pulse);
+                canvas.drawCircle(0f, 0f, 114f, glowPaint);
                 for (int r = 0; r < 12; r++) {
-                    double ra = (r * Math.PI / 6.0) + t * 0.25;
-                    canvas.drawLine(
-                            (float) Math.cos(ra) * 116f, (float) Math.sin(ra) * 116f,
-                            (float) Math.cos(ra) * 136f, (float) Math.sin(ra) * 136f,
-                            thinGoldPaint
-                    );
+                    double ang = (r * Math.PI / 6.0) + (t * 0.22);
+                    float x1 = (float) Math.cos(ang) * 76f;
+                    float y1 = (float) Math.sin(ang) * 76f;
+                    float x2 = (float) Math.cos(ang) * 124f;
+                    float y2 = (float) Math.sin(ang) * 124f;
+                    canvas.drawLine(x1, y1, x2, y2, thinGoldPaint);
                 }
+                RectF sq1 = new RectF(-62f, -62f, 62f, 62f);
+                canvas.drawRect(sq1, fillPaint);
+                canvas.drawRect(sq1, strokePaint);
                 canvas.save();
-                canvas.rotate((float) Math.toDegrees(t * 0.35));
-                canvas.drawRect(-84f, -84f, 84f, 84f, fillPaint);
-                canvas.drawRect(-84f, -84f, 84f, 84f, strokePaint);
+                canvas.rotate(45f);
+                canvas.drawRect(sq1, strokePaint);
                 canvas.restore();
-
-                canvas.save();
-                canvas.rotate(45f - (float) Math.toDegrees(t * 0.35));
-                canvas.drawRect(-84f, -84f, 84f, 84f, strokePaint);
-                canvas.restore();
-
-                canvas.drawCircle(0f, 0f, 36f, thinGoldPaint);
-                canvas.drawCircle(0f, 0f, 11f, accentPaint);
+                canvas.drawCircle(0f, 0f, 14f, accentPaint);
                 break;
             }
             case 2: {
-                // Animated Hourglass & Orbiting Time Ring (Lifespan, Night of Decree, Urgency)
-                canvas.drawCircle(0f, 0f, 126f, thinGoldPaint);
-                float orbitA = (float) (t * 1.2);
-                canvas.drawCircle((float) Math.cos(orbitA) * 126f, (float) Math.sin(orbitA) * 126f, 8f, accentPaint);
-
-                // Top & bottom wooden caps
-                canvas.drawRoundRect(new RectF(-76f, -104f, 76f, -90f), 6f, 6f, strokePaint);
-                canvas.drawRoundRect(new RectF(-76f, 90f, 76f, 104f), 6f, 6f, strokePaint);
-
-                // Glass bulb outline
-                Path glass = new Path();
-                glass.moveTo(-64f, -90f);
-                glass.cubicTo(-64f, -35f, -14f, -14f, -10f, 0f);
-                glass.cubicTo(-14f, 14f, -64f, 35f, -64f, 90f);
-                glass.lineTo(64f, 90f);
-                glass.cubicTo(64f, 35f, 14f, 14f, 10f, 0f);
-                glass.cubicTo(14f, -14f, 64f, -35f, 64f, -90f);
-                glass.close();
-                canvas.drawPath(glass, fillPaint);
-                canvas.drawPath(glass, strokePaint);
-
-                // Animated golden sand flow
-                float sandCycle = (float) ((frameIndex % 90) / 90.0);
-                float topSandH = 52f * (1f - sandCycle);
-                float botSandH = 54f * sandCycle;
-                if (topSandH > 4f) {
-                    Path topSand = new Path();
-                    topSand.moveTo(-42f * (1f - sandCycle * 0.6f), -22f - topSandH);
-                    topSand.lineTo(42f * (1f - sandCycle * 0.6f), -22f - topSandH);
-                    topSand.lineTo(8f, -12f);
-                    topSand.lineTo(-8f, -12f);
-                    topSand.close();
-                    canvas.drawPath(topSand, accentPaint);
-                }
-                // Falling sand stream
-                canvas.drawLine(0f, -8f, 0f, 86f, thinGoldPaint);
-                // Bottom sand mound
-                Path botSand = new Path();
-                botSand.moveTo(-54f, 88f);
-                botSand.lineTo(54f, 88f);
-                botSand.lineTo(0f, 88f - botSandH);
-                botSand.close();
-                canvas.drawPath(botSand, accentPaint);
+                float flow = (float) ((Math.sin(t * 1.3) + 1.0) * 0.5);
+                canvas.drawLine(-66f, -84f, 66f, -84f, strokePaint);
+                canvas.drawLine(-66f, 84f, 66f, 84f, strokePaint);
+                Path hg = new Path();
+                hg.moveTo(-54f, -84f);
+                hg.lineTo(54f, -84f);
+                hg.lineTo(10f, 0f);
+                hg.lineTo(54f, 84f);
+                hg.lineTo(-54f, 84f);
+                hg.lineTo(-10f, 0f);
+                hg.close();
+                canvas.drawPath(hg, fillPaint);
+                canvas.drawPath(hg, strokePaint);
+                float topSandH = 52f * (1f - flow * 0.7f);
+                canvas.drawRect(-30f, -76f + (52f - topSandH), 30f, -24f, accentPaint);
+                float botSandH = 14f + 46f * flow;
+                canvas.drawRect(-38f, 78f - botSandH, 38f, 78f, accentPaint);
+                canvas.drawLine(0f, 0f, 0f, 72f, thinGoldPaint);
                 break;
             }
             case 3: {
-                // Dynamic Golden Balance Scale (Deeds, Value, Comparison)
-                float tiltDeg = (float) Math.sin(t * 1.1) * 11f;
-                // Center pillar & base
-                canvas.drawLine(0f, -95f, 0f, 95f, strokePaint);
-                canvas.drawRoundRect(new RectF(-68f, 95f, 68f, 110f), 8f, 8f, strokePaint);
-                canvas.drawCircle(0f, -98f, 11f, accentPaint);
-
+                float tilt = (float) Math.sin(t * 1.6) * 8f;
+                canvas.drawLine(0f, -92f, 0f, 88f, strokePaint);
+                Path base = new Path();
+                base.moveTo(-56f, 88f);
+                base.lineTo(56f, 88f);
+                base.lineTo(36f, 72f);
+                base.lineTo(-36f, 72f);
+                base.close();
+                canvas.drawPath(base, strokePaint);
                 canvas.save();
-                canvas.translate(0f, -72f);
-                canvas.rotate(tiltDeg);
-                canvas.drawLine(-96f, 0f, 96f, 0f, strokePaint);
-
-                // Left pan (counter-rotated to stay horizontal)
-                canvas.save();
-                canvas.translate(-92f, 0f);
-                canvas.rotate(-tiltDeg);
-                canvas.drawLine(0f, 0f, -26f, 58f, thinGoldPaint);
-                canvas.drawLine(0f, 0f, 26f, 58f, thinGoldPaint);
-                canvas.drawArc(new RectF(-34f, 44f, 34f, 74f), 0f, 180f, true, fillPaint);
-                canvas.drawArc(new RectF(-34f, 44f, 34f, 74f), 0f, 180f, false, strokePaint);
-                canvas.drawCircle(0f, 46f, 12f, accentPaint);
-                canvas.restore();
-
-                // Right pan
-                canvas.save();
-                canvas.translate(92f, 0f);
-                canvas.rotate(-tiltDeg);
-                canvas.drawLine(0f, 0f, -26f, 58f, thinGoldPaint);
-                canvas.drawLine(0f, 0f, 26f, 58f, thinGoldPaint);
-                canvas.drawArc(new RectF(-34f, 44f, 34f, 74f), 0f, 180f, true, fillPaint);
-                canvas.drawArc(new RectF(-34f, 44f, 34f, 74f), 0f, 180f, false, strokePaint);
-                canvas.drawCircle(0f, 42f, 16f, accentPaint);
-                canvas.restore();
-
+                canvas.rotate(tilt, 0f, -62f);
+                canvas.drawLine(-92f, -62f, 92f, -62f, strokePaint);
+                canvas.drawCircle(0f, -62f, 9f, accentPaint);
+                canvas.drawLine(-74f, -62f, -94f, -6f, thinGoldPaint);
+                canvas.drawLine(-74f, -62f, -54f, -6f, thinGoldPaint);
+                canvas.drawArc(new RectF(-98f, -20f, -50f, 12f), 0f, 180f, true, fillPaint);
+                canvas.drawArc(new RectF(-98f, -20f, -50f, 12f), 0f, 180f, true, strokePaint);
+                canvas.drawLine(74f, -62f, 54f, -6f, thinGoldPaint);
+                canvas.drawLine(74f, -62f, 94f, -6f, thinGoldPaint);
+                canvas.drawArc(new RectF(50f, -20f, 98f, 12f), 0f, 180f, true, fillPaint);
+                canvas.drawArc(new RectF(50f, -20f, 98f, 12f), 0f, 180f, true, strokePaint);
                 canvas.restore();
                 break;
             }
             case 4: {
-                // Luminous Hanging Lantern / Mihrab Light (Guidance, Ramadan, Dawn)
-                float swayDeg = (float) Math.sin(t * 0.9) * 6f;
-                canvas.save();
-                canvas.translate(0f, -135f);
-                canvas.rotate(swayDeg);
-
-                canvas.drawLine(0f, 0f, 0f, 46f, thinGoldPaint);
-                // Lantern dome
-                Path dome = new Path();
-                dome.moveTo(-42f, 82f);
-                dome.quadTo(0f, 36f, 42f, 82f);
-                dome.close();
-                canvas.drawPath(dome, strokePaint);
-                canvas.drawCircle(0f, 46f, 8f, accentPaint);
-
-                // Lantern body
-                RectF body = new RectF(-46f, 82f, 46f, 186f);
-                canvas.drawRoundRect(body, 14f, 14f, fillPaint);
-                canvas.drawRoundRect(body, 14f, 14f, strokePaint);
-
-                // Inner glowing flame
-                float flamePulse = 1f + 0.12f * (float) Math.sin(frameIndex * 0.16);
-                canvas.save();
-                canvas.translate(0f, 136f);
-                canvas.scale(flamePulse, flamePulse);
-                Path flame = new Path();
-                flame.moveTo(0f, -26f);
-                flame.cubicTo(20f, -4f, 18f, 22f, 0f, 26f);
-                flame.cubicTo(-18f, 22f, -20f, -4f, 0f, -26f);
-                flame.close();
-                canvas.drawPath(flame, accentPaint);
-                canvas.restore();
-
-                // Base finial
-                canvas.drawLine(-34f, 186f, 34f, 186f, strokePaint);
-                canvas.drawLine(0f, 186f, 0f, 212f, thinGoldPaint);
-                canvas.drawCircle(0f, 216f, 6f, accentPaint);
-                canvas.restore();
+                float pulse = 1f + 0.08f * (float) Math.sin(t * 2.2);
+                canvas.drawCircle(0f, -8f, 96f * pulse, glowPaint);
+                for (int k = 0; k < 8; k++) {
+                    double a = k * (Math.PI / 4.0) + t * 0.4;
+                    float x1 = (float) Math.cos(a) * 56f;
+                    float y1 = -8f + (float) Math.sin(a) * 56f;
+                    float x2 = (float) Math.cos(a) * 86f;
+                    float y2 = -8f + (float) Math.sin(a) * 86f;
+                    canvas.drawLine(x1, y1, x2, y2, thinGoldPaint);
+                }
+                canvas.drawCircle(0f, -8f, 38f, accentPaint);
+                canvas.drawCircle(0f, -8f, 44f, strokePaint);
                 break;
             }
             case 5: {
-                // Ascending Editorial Steps + Rising Beacon (Action Plan, Salvation, Progress)
-                float[] stepWidths = new float[]{64f, 108f, 152f, 196f};
+                float stepClimb = (float) ((Math.sin(t * 1.5) + 1.0) * 0.5);
                 for (int s = 0; s < 4; s++) {
-                    float stepDelay = s * 0.18f;
-                    float st = Math.max(0f, Math.min(1f, (sceneEnterT - stepDelay) / 0.45f));
-                    float sEase = 1f - (float) Math.pow(1f - st, 3.0);
-                    float yTop = 64f - (s * 44f);
-                    float w = stepWidths[s] * (0.4f + 0.6f * sEase);
-                    RectF stepRect = new RectF(-w / 2f, yTop, w / 2f, yTop + 30f);
-                    canvas.drawRoundRect(stepRect, 10f, 10f, fillPaint);
-                    canvas.drawRoundRect(stepRect, 10f, 10f, strokePaint);
+                    float sx = -78f + s * 42f;
+                    float sy = 64f - s * 36f;
+                    RectF stepRect = new RectF(sx, sy, sx + 48f, sy + 20f);
+                    canvas.drawRect(stepRect, (s == 3) ? accentPaint : fillPaint);
+                    canvas.drawRect(stepRect, strokePaint);
                 }
-                // Rising golden star/beacon above top step
-                float hop = Math.abs((float) Math.sin(frameIndex * 0.09)) * 14f;
-                canvas.drawCircle(0f, -106f - hop, 14f, accentPaint);
-                canvas.drawCircle(0f, -106f - hop, 24f, thinGoldPaint);
+                float markerX = -54f + stepClimb * 126f;
+                float markerY = 46f - stepClimb * 108f;
+                canvas.drawCircle(markerX, markerY, 12f, accentPaint);
+                canvas.drawCircle(markerX, markerY, 12f, strokePaint);
                 break;
             }
             case 6: {
-                // Precision Reflection Compass + Expanding Ripple Waves (Questions & Contemplation)
-                float ripple = (frameIndex % 60) / 60f;
-                Paint ripplePaint = new Paint(thinGoldPaint);
-                ripplePaint.setAlpha((int) ((1f - ripple) * 220f * masterAlpha));
-                canvas.drawCircle(0f, 0f, 52f + ripple * 76f, ripplePaint);
-
-                canvas.drawCircle(0f, 0f, 108f, fillPaint);
-                canvas.drawCircle(0f, 0f, 108f, strokePaint);
-                canvas.drawLine(0f, -124f, 0f, -92f, strokePaint);
-                canvas.drawLine(0f, 92f, 0f, 124f, strokePaint);
-                canvas.drawLine(-124f, 0f, -92f, 0f, strokePaint);
-                canvas.drawLine(92f, 0f, 124f, 0f, strokePaint);
-
-                canvas.save();
-                canvas.rotate((float) (Math.sin(t * 1.1) * 38.0));
-                Path needleN = new Path();
-                needleN.moveTo(0f, -76f);
-                needleN.lineTo(16f, 0f);
-                needleN.lineTo(-16f, 0f);
-                needleN.close();
-                canvas.drawPath(needleN, accentPaint);
-
-                Path needleS = new Path();
-                needleS.moveTo(0f, 76f);
-                needleS.lineTo(16f, 0f);
-                needleS.lineTo(-16f, 0f);
-                needleS.close();
-                canvas.drawPath(needleS, strokePaint);
-                canvas.restore();
-                canvas.drawCircle(0f, 0f, 9f, accentPaint);
+                float ripple = (frameIndex % 45) / 45f;
+                canvas.drawCircle(0f, 0f, 32f + ripple * 86f, thinGoldPaint);
+                canvas.drawCircle(0f, 0f, 52f, strokePaint);
+                canvas.drawCircle(0f, 0f, 12f, accentPaint);
                 break;
             }
             case 7: {
-                // Open Illuminated Book + Rising Knowledge Rays (Knowledge, Surah, Teaching)
-                for (int r = -2; r <= 2; r++) {
-                    float rx = r * 32f;
-                    float wave = (float) Math.sin(t * 1.4 + r) * 8f;
-                    canvas.drawLine(rx * 0.5f, -34f, rx, -96f + wave, thinGoldPaint);
-                }
-                // Left page
                 Path leftPage = new Path();
-                leftPage.moveTo(0f, -18f);
-                leftPage.quadTo(-52f, -42f, -104f, -22f);
-                leftPage.lineTo(-104f, 64f);
-                leftPage.quadTo(-52f, 44f, 0f, 68f);
+                leftPage.moveTo(-8f, -54f);
+                leftPage.quadTo(-48f, -68f, -88f, -48f);
+                leftPage.lineTo(-88f, 54f);
+                leftPage.quadTo(-48f, 36f, -8f, 50f);
                 leftPage.close();
+                Path rightPage = new Path();
+                rightPage.moveTo(8f, -54f);
+                rightPage.quadTo(48f, -68f, 88f, -48f);
+                rightPage.lineTo(88f, 54f);
+                rightPage.quadTo(48f, 36f, 8f, 50f);
+                rightPage.close();
                 canvas.drawPath(leftPage, fillPaint);
                 canvas.drawPath(leftPage, strokePaint);
-
-                // Right page
-                Path rightPage = new Path();
-                rightPage.moveTo(0f, -18f);
-                rightPage.quadTo(52f, -42f, 104f, -22f);
-                rightPage.lineTo(104f, 64f);
-                rightPage.quadTo(52f, 44f, 0f, 68f);
-                rightPage.close();
                 canvas.drawPath(rightPage, fillPaint);
                 canvas.drawPath(rightPage, strokePaint);
-
-                canvas.drawLine(0f, -18f, 0f, 74f, accentPaint);
-                canvas.drawCircle(0f, -108f, 10f, accentPaint);
+                canvas.drawLine(0f, -62f, 0f, 58f, accentPaint);
                 break;
             }
             case 8: {
-                // Protective Islamic Arch & Shield Emblem (Salvation from Fire, Angels, Protection)
                 Path shield = new Path();
-                shield.moveTo(0f, -108f);
-                shield.cubicTo(58f, -92f, 92f, -64f, 92f, -10f);
-                shield.cubicTo(92f, 52f, 46f, 92f, 0f, 114f);
-                shield.cubicTo(-46f, 92f, -92f, 52f, -92f, -10f);
-                shield.cubicTo(-92f, -64f, -58f, -92f, 0f, -108f);
+                shield.moveTo(0f, -84f);
+                shield.lineTo(68f, -54f);
+                shield.lineTo(56f, 24f);
+                shield.quadTo(34f, 72f, 0f, 92f);
+                shield.quadTo(-34f, 72f, -56f, 24f);
+                shield.lineTo(-68f, -54f);
                 shield.close();
                 canvas.drawPath(shield, fillPaint);
                 canvas.drawPath(shield, strokePaint);
-
-                // Inner check / crescent-star emblem
-                Path innerCheck = new Path();
-                innerCheck.moveTo(-34f, 4f);
-                innerCheck.lineTo(-8f, 30f);
-                innerCheck.lineTo(40f, -24f);
-                Paint boldGold = new Paint(strokePaint);
-                boldGold.setColor(Color.argb(alpha, 197, 155, 56));
-                boldGold.setStrokeWidth(7f);
-                canvas.drawPath(innerCheck, boldGold);
+                canvas.drawCircle(0f, 4f, 18f, accentPaint);
                 break;
             }
             case 9: {
-                // Organic Heartbeat Wave & Radiating Calm Rings (Soul, Family, Mercy)
                 float beat = 1f + 0.08f * (float) Math.pow(Math.max(0.0, Math.sin(frameIndex * 0.14)), 4.0);
                 canvas.drawCircle(0f, 0f, 112f * beat, thinGoldPaint);
                 canvas.drawCircle(0f, 0f, 84f, fillPaint);
                 canvas.drawCircle(0f, 0f, 84f, strokePaint);
-
-                // Smooth editorial ECG / calm wave path
                 Path wave = new Path();
                 wave.moveTo(-76f, 6f);
                 wave.lineTo(-34f, 6f);
@@ -1209,7 +1263,6 @@ public class VideoRenderEngine {
                 break;
             }
             default: {
-                // 0: Golden Astrolabe & Celestial Orbit (Editorial Wisdom)
                 canvas.drawCircle(0f, 0f, 112f, fillPaint);
                 canvas.drawCircle(0f, 0f, 112f, strokePaint);
                 canvas.drawCircle(0f, 0f, 72f, thinGoldPaint);
@@ -1223,7 +1276,6 @@ public class VideoRenderEngine {
             }
         }
 
-        // Bottom subtle scene label pill inside the motion-graphics stage
         String sceneBadgeText = getSceneArabicLabel(mode);
         TextPaint badgeTxtPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         badgeTxtPaint.setTypeface(kufiBold);
@@ -1246,10 +1298,9 @@ public class VideoRenderEngine {
             case 7: return "إشراقة علم";
             case 8: return "وقاية ونجاة";
             case 9: return "حياة القلب";
-            default: return "النور الهادي";
+            default: return "سياق المحاضرة";
         }
     }
-
     /**
      * Decodes source audio PCM, mixes the non-musical shrink cue directly at shrinkOffsetMs,
      * re-encodes to AAC, and muxes into finalOutMp4. Includes strict stall watchdogs so it never hangs at 78%.
