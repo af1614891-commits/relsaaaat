@@ -1,0 +1,2 @@
+-keep class com.ahmed.reelscutterstudio.** { *; }
+-dontwarn org.json.**
