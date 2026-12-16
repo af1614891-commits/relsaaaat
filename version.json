@@ -1,4 +1,4 @@
 {
-  "version": "1.2.4",
-  "releaseNotes": "Complete flat ZIP with all updates: dynamic lecture title top-center, Dr. Ahmed Yahya Ismail bottom-center, green grid background for Quran verses, word-synced highlight box on spoken words & Quran words, context-matched animations."
+  "version": "1.2.5",
+  "releaseNotes": "Fixed Gradle 9.9.3 + kotlin-reflect:2.4.21 resolution failure by pinning Gradle 8.7 wrapper distribution and compatible AGP/Kotlin classpath." 
 }
