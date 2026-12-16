@@ -1050,7 +1050,7 @@ public class VideoRenderEngine {
                 // Lantern dome
                 Path dome = new Path();
                 dome.moveTo(-42f, 82f);
-                dome.quadraticCurveTo(0f, 36f, 42f, 82f);
+                dome.quadTo(0f, 36f, 42f, 82f);
                 dome.close();
                 canvas.drawPath(dome, strokePaint);
                 canvas.drawCircle(0f, 46f, 8f, accentPaint);
@@ -1142,9 +1142,9 @@ public class VideoRenderEngine {
                 // Left page
                 Path leftPage = new Path();
                 leftPage.moveTo(0f, -18f);
-                leftPage.quadraticCurveTo(-52f, -42f, -104f, -22f);
+                leftPage.quadTo(-52f, -42f, -104f, -22f);
                 leftPage.lineTo(-104f, 64f);
-                leftPage.quadraticCurveTo(-52f, 44f, 0f, 68f);
+                leftPage.quadTo(-52f, 44f, 0f, 68f);
                 leftPage.close();
                 canvas.drawPath(leftPage, fillPaint);
                 canvas.drawPath(leftPage, strokePaint);
@@ -1152,9 +1152,9 @@ public class VideoRenderEngine {
                 // Right page
                 Path rightPage = new Path();
                 rightPage.moveTo(0f, -18f);
-                rightPage.quadraticCurveTo(52f, -42f, 104f, -22f);
+                rightPage.quadTo(52f, -42f, 104f, -22f);
                 rightPage.lineTo(104f, 64f);
-                rightPage.quadraticCurveTo(52f, 44f, 0f, 68f);
+                rightPage.quadTo(52f, 44f, 0f, 68f);
                 rightPage.close();
                 canvas.drawPath(rightPage, fillPaint);
                 canvas.drawPath(rightPage, strokePaint);

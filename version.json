@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.2.0",
-  "versionCode": 120,
-  "releaseNotes": "ترقية محرك الرندر إلى Motion Graphics Engine متكامل يولّد 10 مشاهد فيكتور متحركة بالمسارات متزامنة مع معنى كل جملة."
+  "latestVersion": "1.2.1",
+  "versionCode": 121,
+  "releaseNotes": "إصلاح خطأ ترجمة Path.quadTo في VideoRenderEngine.java لإتمام بناء APK بنجاح."
 }
