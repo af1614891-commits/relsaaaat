@@ -110,7 +110,7 @@ EOF
       - name: Build Installable APK
         run: |
           set -e
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug --no-daemon --console=plain || { echo '=== GRADLE BUILD FAILED ==='; exit 1; }
           mkdir -p release_out
           cp app/build/outputs/apk/debug/app-debug.apk release_out/ReelsCutterStudio-v1.2.2.apk
           ls -lh release_out/ReelsCutterStudio-v1.2.2.apk

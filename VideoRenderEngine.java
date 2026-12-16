@@ -40,7 +40,7 @@ import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.style.ForegroundColorSpan;
-import android.text.style.TypefaceSpan;
+import android.text.style.StyleSpan;
 import android.view.Surface;
 
 import java.io.File;
@@ -1022,7 +1022,7 @@ public class VideoRenderEngine {
         if (isQuran) {
             for (int w = 0; w < wordBounds.size(); w++) {
                 int[] b = wordBounds.get(w);
-                span.setSpan(new TypefaceSpan(naskhBold), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                span.setSpan(new StyleSpan(Typeface.BOLD), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 if (w == activeWordIdx) {
                     span.setSpan(new ForegroundColorSpan(Color.parseColor("#FFE082")), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 } else {
@@ -1034,7 +1034,7 @@ public class VideoRenderEngine {
             for (int w = 0; w < wordBounds.size(); w++) {
                 int[] b = wordBounds.get(w);
                 if (w == activeWordIdx) {
-                    span.setSpan(new TypefaceSpan(kufiBold), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    span.setSpan(new StyleSpan(Typeface.BOLD), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     span.setSpan(new ForegroundColorSpan(Color.parseColor("#1B5E4B")), b[0], b[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
