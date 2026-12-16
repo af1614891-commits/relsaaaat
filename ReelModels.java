@@ -212,13 +212,57 @@ public class ReelModels {
         return weight;
     }
 
+    /**
+     * Semantic scene classifier mapping Arabic speech meaning into 10 custom non-emoji vector motion scenes:
+     * 0 = Golden Astrolabe / Celestial Orbit (default wisdom & reflection)
+     * 1 = Rub-el-Hizb Octagonal Star + Light Rays (Qur'anic verses)
+     * 2 = Animated Hourglass / Time & Lifespan (عمر، وقت، سنة، ساعة، ليلة، القدر، أيام، الدنيا، سرعة)
+     * 3 = Precision Balance Scale (حسنات، سيئات، ميزان، مقارنة، خير، أجر، ثواب، عقاب، قيمة)
+     * 4 = Luminous Lantern / Radiant Sunburst (نور، هداية، فجر، إشراق، ضياء، قلب، إيمان، ذكر)
+     * 5 = Ascending Stairway / Path & Steps (خطوة، طريق، نجاة، خطة، عمل، اجتهاد، صعود، 1، 2، 3)
+     * 6 = Question Compass & Expanding Ripples (؟، لماذا، كيف، هل، تخيل، مقارنة، سؤال)
+     * 7 = Open Book / Scroll & Quill Rays (علم، كتاب، سورة، حديث، تعلم، آية، تدبر، علماء)
+     * 8 = Protective Shield / Fortress Arch (عتق، نار، وقاية، حفظ، أمان، حصن، ملائكة)
+     * 9 = Heartbeat Pulse & Radiating Rings (قلب، روح، حياة، نفس، شوق، رحمة، خشوع)
+     */
     private static int computeSceneVariant(String phrase, boolean isQuran, int index) {
-        if (isQuran) return 1; // Octagonal geometric star for Qur'anic text
-        if (phrase.contains("؟") || phrase.contains("?")) return 2; // Precision compass for questions
-        if (phrase.contains("1") || phrase.contains("2") || phrase.contains("3") || phrase.contains("أول") || phrase.contains("خطوة")) {
-            return 3; // Ascending editorial balance bars
+        if (isQuran) return 1;
+        if (phrase == null) return 0;
+        String p = phrase.trim();
+
+        if (containsAny(p, "عمر", "وقت", "سنة", "سنين", "ساعة", "ليلة", "القدر", "ألف شهر", "أيام", "لحظة", "الدنيا", "الآخرة", "قبر")) {
+            return 2;
         }
-        return index % 4;
+        if (containsAny(p, "ميزان", "حسنات", "سيئات", "أجر", "ثواب", "قيمة", "مقارنة", "مضاعفة", "ستة مليون", "أموال", "فلوس")) {
+            return 3;
+        }
+        if (containsAny(p, "نور", "هداية", "فجر", "ضياء", "إيمان", "صلاة", "قيام", "رمضان", "عشر", "الأواخر")) {
+            return 4;
+        }
+        if (containsAny(p, "خطوة", "خطة", "طريق", "نجاة", "عمل", "اجتهد", "أيقظ", "نشجع", "نمشي", "أول", "ثاني", "1", "2", "3")) {
+            return 5;
+        }
+        if (p.contains("؟") || p.contains("?") || containsAny(p, "تخيل", "لماذا", "كيف", "هل", "إيه", "ليه")) {
+            return 6;
+        }
+        if (containsAny(p, "كتاب", "سورة", "حديث", "علم", "علماء", "نعلم", "آية", "قرآن", "سمى")) {
+            return 7;
+        }
+        if (containsAny(p, "عتق", "نار", "حفظ", "أمان", "نجاة", "ملائكة", "محروم", "حرم")) {
+            return 8;
+        }
+        if (containsAny(p, "قلب", "روح", "حياة", "نفس", "رحمة", "خشوع", "أهل", "ولادنا", "إخواتنا")) {
+            return 9;
+        }
+        int[] fallbackCycle = new int[]{0, 4, 5, 7};
+        return fallbackCycle[Math.abs(index) % fallbackCycle.length];
+    }
+
+    private static boolean containsAny(String text, String... tokens) {
+        for (String t : tokens) {
+            if (text.contains(t)) return true;
+        }
+        return false;
     }
 
     private static List<String> splitIntoNaturalShortGroups(String text) {

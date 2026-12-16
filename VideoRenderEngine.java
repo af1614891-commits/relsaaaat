@@ -272,14 +272,18 @@ public class VideoRenderEngine {
                         }
 
                         int sceneVariant = (activeChunk != null) ? activeChunk.sceneVariant : 0;
-                        if (shrinkEase > 0.05f) {
-                            drawGeometricSceneMotion(
+                        long chunkStartForScene = (activeChunk != null) ? activeChunk.startMs : candidate.startMs;
+                        long chunkElapsedForScene = Math.max(0L, absNow - chunkStartForScene);
+                        if (shrinkEase > 0.04f) {
+                            drawMotionGraphicScene(
                                     canvas,
-                                    OUT_W * 0.24f,
+                                    OUT_W * 0.235f,
                                     470f,
                                     frameIndex,
+                                    chunkElapsedForScene,
                                     sceneVariant,
                                     shrinkEase,
+                                    kufiBold,
                                     geomPaint,
                                     geomFillPaint,
                                     geomAccentPaint
@@ -856,86 +860,399 @@ public class VideoRenderEngine {
     }
 
     /**
-     * Renders 4 clean, non-emoji geometric vector animations on the left editorial canvas.
+     * Renders 10 custom, non-emoji vector motion-graphics scenes with keyframe entrance,
+     * golden glow aura, ambient particles, and semantic illustration synchronized to speech.
      */
-    private static void drawGeometricSceneMotion(
+    private static void drawMotionGraphicScene(
             Canvas canvas,
             float cx,
             float cy,
             int frameIndex,
+            long chunkElapsedMs,
             int variant,
             float visibilityEase,
+            Typeface kufiBold,
             Paint strokePaint,
             Paint fillPaint,
             Paint accentPaint
     ) {
-        int alpha = Math.max(20, Math.min(255, (int) (visibilityEase * 255f)));
+        // Smooth keyframe entrance per scene change (0 -> 1 in 280ms)
+        float sceneEnterT = Math.min(1f, chunkElapsedMs / 280f);
+        float sceneEase = 1f - (float) Math.pow(1f - sceneEnterT, 3.0);
+        float masterAlpha = visibilityEase * (0.25f + 0.75f * sceneEase);
+
+        int alpha = Math.max(20, Math.min(255, (int) (masterAlpha * 255f)));
         strokePaint.setAlpha(alpha);
-        fillPaint.setAlpha((int) (28 * visibilityEase));
+        strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        strokePaint.setStrokeJoin(Paint.Join.ROUND);
+        fillPaint.setAlpha((int) (34 * masterAlpha));
         accentPaint.setAlpha(alpha);
 
-        double angleRad = frameIndex * 0.04;
-        float angleDeg = (float) Math.toDegrees(angleRad);
+        Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        glowPaint.setStyle(Paint.Style.FILL);
+        glowPaint.setColor(Color.argb((int) (36 * masterAlpha), 197, 155, 56));
+
+        Paint thinGoldPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        thinGoldPaint.setStyle(Paint.Style.STROKE);
+        thinGoldPaint.setStrokeWidth(2.6f);
+        thinGoldPaint.setStrokeCap(Paint.Cap.ROUND);
+        thinGoldPaint.setColor(Color.argb((int) (210 * masterAlpha), 197, 155, 56));
+
+        Paint cardStagePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        cardStagePaint.setStyle(Paint.Style.FILL);
+        cardStagePaint.setColor(Color.argb((int) (175 * masterAlpha), 250, 247, 242));
+
+        double t = frameIndex * 0.045;
+        float floatY = (float) Math.sin(frameIndex * 0.07) * 7f;
+        float scaleIn = 0.86f + 0.14f * sceneEase;
 
         canvas.save();
-        canvas.translate(cx, cy);
+        canvas.translate(cx, cy + floatY);
+        canvas.scale(scaleIn, scaleIn);
 
-        int mode = Math.abs(variant) % 4;
-        if (mode == 0) {
-            canvas.drawCircle(0f, 0f, 112f, fillPaint);
-            canvas.drawCircle(0f, 0f, 112f, strokePaint);
-            canvas.drawCircle(0f, 0f, 70f, strokePaint);
-            float ox = (float) (Math.cos(angleRad) * 91.0);
-            float oy = (float) (Math.sin(angleRad) * 91.0);
-            canvas.drawCircle(ox, oy, 11f, accentPaint);
-            canvas.drawCircle(0f, 0f, 8f, accentPaint);
-        } else if (mode == 1) {
-            float pulse = 1.0f + 0.04f * (float) Math.sin(frameIndex * 0.08);
-            canvas.scale(pulse, pulse);
-            canvas.save();
-            canvas.rotate(angleDeg * 0.5f);
-            canvas.drawRect(-88f, -88f, 88f, 88f, fillPaint);
-            canvas.drawRect(-88f, -88f, 88f, 88f, strokePaint);
-            canvas.restore();
+        // Editorial stage frame + soft golden radial aura
+        canvas.drawCircle(0f, 0f, 148f, glowPaint);
+        RectF stageCard = new RectF(-156f, -210f, 156f, 210f);
+        canvas.drawRoundRect(stageCard, 34f, 34f, cardStagePaint);
+        canvas.drawRoundRect(stageCard, 34f, 34f, thinGoldPaint);
 
-            canvas.save();
-            canvas.rotate(45f - angleDeg * 0.5f);
-            canvas.drawRect(-88f, -88f, 88f, 88f, strokePaint);
-            canvas.restore();
-            canvas.drawCircle(0f, 0f, 12f, accentPaint);
-        } else if (mode == 2) {
-            canvas.drawLine(-125f, 0f, 125f, 0f, strokePaint);
-            canvas.drawLine(0f, -125f, 0f, 125f, strokePaint);
-            Path diamond = new Path();
-            diamond.moveTo(0f, -96f);
-            diamond.lineTo(96f, 0f);
-            diamond.lineTo(0f, 96f);
-            diamond.lineTo(-96f, 0f);
-            diamond.close();
-            canvas.save();
-            canvas.rotate((float) (Math.sin(angleRad) * 14.0));
-            canvas.drawPath(diamond, fillPaint);
-            canvas.drawPath(diamond, strokePaint);
-            canvas.restore();
-            canvas.drawCircle(0f, 0f, 11f, accentPaint);
-        } else {
-            for (int b = -1; b <= 1; b++) {
-                float bx = b * 54f;
-                float wave = (float) Math.sin(frameIndex * 0.1 + b * 1.1) * 18f;
-                float halfH = 62f + (b + 1) * 14f + wave;
-                RectF bar = new RectF(bx - 16f, -halfH, bx + 16f, halfH);
-                canvas.drawRoundRect(bar, 12f, 12f, fillPaint);
-                canvas.drawRoundRect(bar, 12f, 12f, strokePaint);
-                canvas.drawCircle(bx, -halfH - 18f, 7f, accentPaint);
+        // Floating golden dust motes inside stage
+        for (int p = 0; p < 7; p++) {
+            float px = (float) Math.cos(t * 0.7 + p * 1.1) * (95f + (p % 3) * 18f);
+            float py = (float) Math.sin(t * 0.9 + p * 1.5) * (135f + (p % 2) * 22f);
+            float pr = 2.5f + (p % 3) * 1.2f;
+            accentPaint.setAlpha((int) ((110 + 90 * Math.sin(t + p)) * masterAlpha));
+            canvas.drawCircle(px, py, pr, accentPaint);
+        }
+        accentPaint.setAlpha(alpha);
+
+        int mode = Math.abs(variant) % 10;
+        switch (mode) {
+            case 1: {
+                // Rub-el-Hizb Octagonal Star + Rotating Celestial Rays (Qur'anic Verses)
+                float pulse = 1f + 0.04f * (float) Math.sin(frameIndex * 0.09);
+                canvas.scale(pulse, pulse);
+                for (int r = 0; r < 12; r++) {
+                    double ra = (r * Math.PI / 6.0) + t * 0.25;
+                    canvas.drawLine(
+                            (float) Math.cos(ra) * 116f, (float) Math.sin(ra) * 116f,
+                            (float) Math.cos(ra) * 136f, (float) Math.sin(ra) * 136f,
+                            thinGoldPaint
+                    );
+                }
+                canvas.save();
+                canvas.rotate((float) Math.toDegrees(t * 0.35));
+                canvas.drawRect(-84f, -84f, 84f, 84f, fillPaint);
+                canvas.drawRect(-84f, -84f, 84f, 84f, strokePaint);
+                canvas.restore();
+
+                canvas.save();
+                canvas.rotate(45f - (float) Math.toDegrees(t * 0.35));
+                canvas.drawRect(-84f, -84f, 84f, 84f, strokePaint);
+                canvas.restore();
+
+                canvas.drawCircle(0f, 0f, 36f, thinGoldPaint);
+                canvas.drawCircle(0f, 0f, 11f, accentPaint);
+                break;
+            }
+            case 2: {
+                // Animated Hourglass & Orbiting Time Ring (Lifespan, Night of Decree, Urgency)
+                canvas.drawCircle(0f, 0f, 126f, thinGoldPaint);
+                float orbitA = (float) (t * 1.2);
+                canvas.drawCircle((float) Math.cos(orbitA) * 126f, (float) Math.sin(orbitA) * 126f, 8f, accentPaint);
+
+                // Top & bottom wooden caps
+                canvas.drawRoundRect(new RectF(-76f, -104f, 76f, -90f), 6f, 6f, strokePaint);
+                canvas.drawRoundRect(new RectF(-76f, 90f, 76f, 104f), 6f, 6f, strokePaint);
+
+                // Glass bulb outline
+                Path glass = new Path();
+                glass.moveTo(-64f, -90f);
+                glass.cubicTo(-64f, -35f, -14f, -14f, -10f, 0f);
+                glass.cubicTo(-14f, 14f, -64f, 35f, -64f, 90f);
+                glass.lineTo(64f, 90f);
+                glass.cubicTo(64f, 35f, 14f, 14f, 10f, 0f);
+                glass.cubicTo(14f, -14f, 64f, -35f, 64f, -90f);
+                glass.close();
+                canvas.drawPath(glass, fillPaint);
+                canvas.drawPath(glass, strokePaint);
+
+                // Animated golden sand flow
+                float sandCycle = (float) ((frameIndex % 90) / 90.0);
+                float topSandH = 52f * (1f - sandCycle);
+                float botSandH = 54f * sandCycle;
+                if (topSandH > 4f) {
+                    Path topSand = new Path();
+                    topSand.moveTo(-42f * (1f - sandCycle * 0.6f), -22f - topSandH);
+                    topSand.lineTo(42f * (1f - sandCycle * 0.6f), -22f - topSandH);
+                    topSand.lineTo(8f, -12f);
+                    topSand.lineTo(-8f, -12f);
+                    topSand.close();
+                    canvas.drawPath(topSand, accentPaint);
+                }
+                // Falling sand stream
+                canvas.drawLine(0f, -8f, 0f, 86f, thinGoldPaint);
+                // Bottom sand mound
+                Path botSand = new Path();
+                botSand.moveTo(-54f, 88f);
+                botSand.lineTo(54f, 88f);
+                botSand.lineTo(0f, 88f - botSandH);
+                botSand.close();
+                canvas.drawPath(botSand, accentPaint);
+                break;
+            }
+            case 3: {
+                // Dynamic Golden Balance Scale (Deeds, Value, Comparison)
+                float tiltDeg = (float) Math.sin(t * 1.1) * 11f;
+                // Center pillar & base
+                canvas.drawLine(0f, -95f, 0f, 95f, strokePaint);
+                canvas.drawRoundRect(new RectF(-68f, 95f, 68f, 110f), 8f, 8f, strokePaint);
+                canvas.drawCircle(0f, -98f, 11f, accentPaint);
+
+                canvas.save();
+                canvas.translate(0f, -72f);
+                canvas.rotate(tiltDeg);
+                canvas.drawLine(-96f, 0f, 96f, 0f, strokePaint);
+
+                // Left pan (counter-rotated to stay horizontal)
+                canvas.save();
+                canvas.translate(-92f, 0f);
+                canvas.rotate(-tiltDeg);
+                canvas.drawLine(0f, 0f, -26f, 58f, thinGoldPaint);
+                canvas.drawLine(0f, 0f, 26f, 58f, thinGoldPaint);
+                canvas.drawArc(new RectF(-34f, 44f, 34f, 74f), 0f, 180f, true, fillPaint);
+                canvas.drawArc(new RectF(-34f, 44f, 34f, 74f), 0f, 180f, false, strokePaint);
+                canvas.drawCircle(0f, 46f, 12f, accentPaint);
+                canvas.restore();
+
+                // Right pan
+                canvas.save();
+                canvas.translate(92f, 0f);
+                canvas.rotate(-tiltDeg);
+                canvas.drawLine(0f, 0f, -26f, 58f, thinGoldPaint);
+                canvas.drawLine(0f, 0f, 26f, 58f, thinGoldPaint);
+                canvas.drawArc(new RectF(-34f, 44f, 34f, 74f), 0f, 180f, true, fillPaint);
+                canvas.drawArc(new RectF(-34f, 44f, 34f, 74f), 0f, 180f, false, strokePaint);
+                canvas.drawCircle(0f, 42f, 16f, accentPaint);
+                canvas.restore();
+
+                canvas.restore();
+                break;
+            }
+            case 4: {
+                // Luminous Hanging Lantern / Mihrab Light (Guidance, Ramadan, Dawn)
+                float swayDeg = (float) Math.sin(t * 0.9) * 6f;
+                canvas.save();
+                canvas.translate(0f, -135f);
+                canvas.rotate(swayDeg);
+
+                canvas.drawLine(0f, 0f, 0f, 46f, thinGoldPaint);
+                // Lantern dome
+                Path dome = new Path();
+                dome.moveTo(-42f, 82f);
+                dome.quadraticCurveTo(0f, 36f, 42f, 82f);
+                dome.close();
+                canvas.drawPath(dome, strokePaint);
+                canvas.drawCircle(0f, 46f, 8f, accentPaint);
+
+                // Lantern body
+                RectF body = new RectF(-46f, 82f, 46f, 186f);
+                canvas.drawRoundRect(body, 14f, 14f, fillPaint);
+                canvas.drawRoundRect(body, 14f, 14f, strokePaint);
+
+                // Inner glowing flame
+                float flamePulse = 1f + 0.12f * (float) Math.sin(frameIndex * 0.16);
+                canvas.save();
+                canvas.translate(0f, 136f);
+                canvas.scale(flamePulse, flamePulse);
+                Path flame = new Path();
+                flame.moveTo(0f, -26f);
+                flame.cubicTo(20f, -4f, 18f, 22f, 0f, 26f);
+                flame.cubicTo(-18f, 22f, -20f, -4f, 0f, -26f);
+                flame.close();
+                canvas.drawPath(flame, accentPaint);
+                canvas.restore();
+
+                // Base finial
+                canvas.drawLine(-34f, 186f, 34f, 186f, strokePaint);
+                canvas.drawLine(0f, 186f, 0f, 212f, thinGoldPaint);
+                canvas.drawCircle(0f, 216f, 6f, accentPaint);
+                canvas.restore();
+                break;
+            }
+            case 5: {
+                // Ascending Editorial Steps + Rising Beacon (Action Plan, Salvation, Progress)
+                float[] stepWidths = new float[]{64f, 108f, 152f, 196f};
+                for (int s = 0; s < 4; s++) {
+                    float stepDelay = s * 0.18f;
+                    float st = Math.max(0f, Math.min(1f, (sceneEnterT - stepDelay) / 0.45f));
+                    float sEase = 1f - (float) Math.pow(1f - st, 3.0);
+                    float yTop = 64f - (s * 44f);
+                    float w = stepWidths[s] * (0.4f + 0.6f * sEase);
+                    RectF stepRect = new RectF(-w / 2f, yTop, w / 2f, yTop + 30f);
+                    canvas.drawRoundRect(stepRect, 10f, 10f, fillPaint);
+                    canvas.drawRoundRect(stepRect, 10f, 10f, strokePaint);
+                }
+                // Rising golden star/beacon above top step
+                float hop = Math.abs((float) Math.sin(frameIndex * 0.09)) * 14f;
+                canvas.drawCircle(0f, -106f - hop, 14f, accentPaint);
+                canvas.drawCircle(0f, -106f - hop, 24f, thinGoldPaint);
+                break;
+            }
+            case 6: {
+                // Precision Reflection Compass + Expanding Ripple Waves (Questions & Contemplation)
+                float ripple = (frameIndex % 60) / 60f;
+                Paint ripplePaint = new Paint(thinGoldPaint);
+                ripplePaint.setAlpha((int) ((1f - ripple) * 220f * masterAlpha));
+                canvas.drawCircle(0f, 0f, 52f + ripple * 76f, ripplePaint);
+
+                canvas.drawCircle(0f, 0f, 108f, fillPaint);
+                canvas.drawCircle(0f, 0f, 108f, strokePaint);
+                canvas.drawLine(0f, -124f, 0f, -92f, strokePaint);
+                canvas.drawLine(0f, 92f, 0f, 124f, strokePaint);
+                canvas.drawLine(-124f, 0f, -92f, 0f, strokePaint);
+                canvas.drawLine(92f, 0f, 124f, 0f, strokePaint);
+
+                canvas.save();
+                canvas.rotate((float) (Math.sin(t * 1.1) * 38.0));
+                Path needleN = new Path();
+                needleN.moveTo(0f, -76f);
+                needleN.lineTo(16f, 0f);
+                needleN.lineTo(-16f, 0f);
+                needleN.close();
+                canvas.drawPath(needleN, accentPaint);
+
+                Path needleS = new Path();
+                needleS.moveTo(0f, 76f);
+                needleS.lineTo(16f, 0f);
+                needleS.lineTo(-16f, 0f);
+                needleS.close();
+                canvas.drawPath(needleS, strokePaint);
+                canvas.restore();
+                canvas.drawCircle(0f, 0f, 9f, accentPaint);
+                break;
+            }
+            case 7: {
+                // Open Illuminated Book + Rising Knowledge Rays (Knowledge, Surah, Teaching)
+                for (int r = -2; r <= 2; r++) {
+                    float rx = r * 32f;
+                    float wave = (float) Math.sin(t * 1.4 + r) * 8f;
+                    canvas.drawLine(rx * 0.5f, -34f, rx, -96f + wave, thinGoldPaint);
+                }
+                // Left page
+                Path leftPage = new Path();
+                leftPage.moveTo(0f, -18f);
+                leftPage.quadraticCurveTo(-52f, -42f, -104f, -22f);
+                leftPage.lineTo(-104f, 64f);
+                leftPage.quadraticCurveTo(-52f, 44f, 0f, 68f);
+                leftPage.close();
+                canvas.drawPath(leftPage, fillPaint);
+                canvas.drawPath(leftPage, strokePaint);
+
+                // Right page
+                Path rightPage = new Path();
+                rightPage.moveTo(0f, -18f);
+                rightPage.quadraticCurveTo(52f, -42f, 104f, -22f);
+                rightPage.lineTo(104f, 64f);
+                rightPage.quadraticCurveTo(52f, 44f, 0f, 68f);
+                rightPage.close();
+                canvas.drawPath(rightPage, fillPaint);
+                canvas.drawPath(rightPage, strokePaint);
+
+                canvas.drawLine(0f, -18f, 0f, 74f, accentPaint);
+                canvas.drawCircle(0f, -108f, 10f, accentPaint);
+                break;
+            }
+            case 8: {
+                // Protective Islamic Arch & Shield Emblem (Salvation from Fire, Angels, Protection)
+                Path shield = new Path();
+                shield.moveTo(0f, -108f);
+                shield.cubicTo(58f, -92f, 92f, -64f, 92f, -10f);
+                shield.cubicTo(92f, 52f, 46f, 92f, 0f, 114f);
+                shield.cubicTo(-46f, 92f, -92f, 52f, -92f, -10f);
+                shield.cubicTo(-92f, -64f, -58f, -92f, 0f, -108f);
+                shield.close();
+                canvas.drawPath(shield, fillPaint);
+                canvas.drawPath(shield, strokePaint);
+
+                // Inner check / crescent-star emblem
+                Path innerCheck = new Path();
+                innerCheck.moveTo(-34f, 4f);
+                innerCheck.lineTo(-8f, 30f);
+                innerCheck.lineTo(40f, -24f);
+                Paint boldGold = new Paint(strokePaint);
+                boldGold.setColor(Color.argb(alpha, 197, 155, 56));
+                boldGold.setStrokeWidth(7f);
+                canvas.drawPath(innerCheck, boldGold);
+                break;
+            }
+            case 9: {
+                // Organic Heartbeat Wave & Radiating Calm Rings (Soul, Family, Mercy)
+                float beat = 1f + 0.08f * (float) Math.pow(Math.max(0.0, Math.sin(frameIndex * 0.14)), 4.0);
+                canvas.drawCircle(0f, 0f, 112f * beat, thinGoldPaint);
+                canvas.drawCircle(0f, 0f, 84f, fillPaint);
+                canvas.drawCircle(0f, 0f, 84f, strokePaint);
+
+                // Smooth editorial ECG / calm wave path
+                Path wave = new Path();
+                wave.moveTo(-76f, 6f);
+                wave.lineTo(-34f, 6f);
+                wave.lineTo(-18f, -34f * beat);
+                wave.lineTo(0f, 38f * beat);
+                wave.lineTo(18f, -22f * beat);
+                wave.lineTo(34f, 6f);
+                wave.lineTo(76f, 6f);
+                Paint waveGold = new Paint(strokePaint);
+                waveGold.setColor(Color.argb(alpha, 197, 155, 56));
+                waveGold.setStrokeWidth(6f);
+                canvas.drawPath(wave, waveGold);
+                break;
+            }
+            default: {
+                // 0: Golden Astrolabe & Celestial Orbit (Editorial Wisdom)
+                canvas.drawCircle(0f, 0f, 112f, fillPaint);
+                canvas.drawCircle(0f, 0f, 112f, strokePaint);
+                canvas.drawCircle(0f, 0f, 72f, thinGoldPaint);
+                canvas.drawLine(-122f, 0f, 122f, 0f, thinGoldPaint);
+                canvas.drawLine(0f, -122f, 0f, 122f, thinGoldPaint);
+                float ox = (float) (Math.cos(t) * 92.0);
+                float oy = (float) (Math.sin(t) * 92.0);
+                canvas.drawCircle(ox, oy, 11f, accentPaint);
+                canvas.drawCircle(0f, 0f, 9f, accentPaint);
+                break;
             }
         }
+
+        // Bottom subtle scene label pill inside the motion-graphics stage
+        String sceneBadgeText = getSceneArabicLabel(mode);
+        TextPaint badgeTxtPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        badgeTxtPaint.setTypeface(kufiBold);
+        badgeTxtPaint.setTextSize(22f);
+        badgeTxtPaint.setColor(Color.argb(alpha, 27, 94, 75));
+        float tw = badgeTxtPaint.measureText(sceneBadgeText);
+        canvas.drawText(sceneBadgeText, -tw / 2f, 182f, badgeTxtPaint);
 
         canvas.restore();
     }
 
+    private static String getSceneArabicLabel(int mode) {
+        switch (mode) {
+            case 1: return "تدبر قرآني";
+            case 2: return "قيمة الزمن";
+            case 3: return "ميزان الأجر";
+            case 4: return "نور وهداية";
+            case 5: return "خطوات عملية";
+            case 6: return "وقفة تأمل";
+            case 7: return "إشراقة علم";
+            case 8: return "وقاية ونجاة";
+            case 9: return "حياة القلب";
+            default: return "النور الهادي";
+        }
+    }
+
     /**
      * Decodes source audio PCM, mixes the non-musical shrink cue directly at shrinkOffsetMs,
-     * re-encodes to AAC, and muxes into finalOutMp4. Returns false if fallback passthrough is needed.
+     * re-encodes to AAC, and muxes into finalOutMp4. Includes strict stall watchdogs so it never hangs at 78%.
      */
     private static boolean mixOriginalAudioWithSfxToMp4(
             Context context,
@@ -1004,7 +1321,7 @@ public class VideoRenderEngine {
             );
             outAudioFormat.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
             outAudioFormat.setInteger(MediaFormat.KEY_BIT_RATE, 128000);
-            outAudioFormat.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384);
+            outAudioFormat.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 65536);
 
             audioEncoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
             audioEncoder.configure(outAudioFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
@@ -1021,15 +1338,20 @@ public class VideoRenderEngine {
 
             boolean extractorDone = false;
             boolean decoderDone = false;
+            boolean encoderEosSent = false;
             boolean encoderDone = false;
             long totalDecodedFrames = 0L;
+            long lastProgressMs = System.currentTimeMillis();
 
             MediaCodec.BufferInfo decInfo = new MediaCodec.BufferInfo();
             MediaCodec.BufferInfo encInfo = new MediaCodec.BufferInfo();
 
             while (!encoderDone) {
+                boolean madeProgress = false;
+
+                // 1. Feed compressed audio packets to decoder
                 if (!extractorDone) {
-                    int inIdx = audioDecoder.dequeueInputBuffer(2000L);
+                    int inIdx = audioDecoder.dequeueInputBuffer(1000L);
                     if (inIdx >= 0) {
                         ByteBuffer inBuf = audioDecoder.getInputBuffer(inIdx);
                         if (inBuf != null) {
@@ -1042,13 +1364,16 @@ public class VideoRenderEngine {
                                 audioDecoder.queueInputBuffer(inIdx, 0, sampleSize, sampleTimeUs, 0);
                                 audioExtractor.advance();
                             }
+                            madeProgress = true;
                         }
                     }
                 }
 
+                // 2. Drain decoded PCM, mix SFX, and feed AAC encoder (draining encoder concurrently to avoid buffer deadlock)
                 if (!decoderDone) {
-                    int outIdx = audioDecoder.dequeueOutputBuffer(decInfo, 2000L);
+                    int outIdx = audioDecoder.dequeueOutputBuffer(decInfo, 1000L);
                     if (outIdx >= 0) {
+                        madeProgress = true;
                         ByteBuffer decBuf = audioDecoder.getOutputBuffer(outIdx);
                         boolean isEos = (decInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
 
@@ -1083,8 +1408,10 @@ public class VideoRenderEngine {
                             totalDecodedFrames += frameCount;
 
                             int offset = 0;
-                            while (offset < pcmBytes.length) {
-                                int encInIdx = audioEncoder.dequeueInputBuffer(5000L);
+                            int innerSpin = 0;
+                            while (offset < pcmBytes.length && innerSpin < 500) {
+                                innerSpin++;
+                                int encInIdx = audioEncoder.dequeueInputBuffer(2000L);
                                 if (encInIdx >= 0) {
                                     ByteBuffer encInBuf = audioEncoder.getInputBuffer(encInIdx);
                                     if (encInBuf != null) {
@@ -1094,42 +1421,55 @@ public class VideoRenderEngine {
                                         long chunkPtsUs = ptsUs + (((offset / (2L * safeChannels)) * 1_000_000L) / sampleRate);
                                         audioEncoder.queueInputBuffer(encInIdx, 0, chunk, chunkPtsUs, 0);
                                         offset += chunk;
+                                        innerSpin = 0;
                                     }
+                                } else {
+                                    // Drain encoder outputs immediately so input buffers free up!
+                                    Object[] state = drainAudioEncoderStep(audioEncoder, muxer, encInfo, videoExtractor, outVTrack, outATrack, muxerStarted);
+                                    outATrack = (Integer) state[0];
+                                    muxerStarted = (Boolean) state[1];
+                                    if ((Boolean) state[2]) encoderDone = true;
                                 }
+                            }
+                            if (offset < pcmBytes.length) {
+                                return false;
                             }
                         }
 
                         audioDecoder.releaseOutputBuffer(outIdx, false);
                         if (isEos) {
                             decoderDone = true;
-                            int encInIdx = audioEncoder.dequeueInputBuffer(5000L);
-                            if (encInIdx >= 0) {
-                                audioEncoder.queueInputBuffer(encInIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                            }
                         }
                     }
                 }
 
-                int encOutIdx = audioEncoder.dequeueOutputBuffer(encInfo, 2000L);
-                if (encOutIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    if (!muxerStarted) {
-                        outATrack = muxer.addTrack(audioEncoder.getOutputFormat());
-                        muxer.start();
-                        muxerStarted = true;
-                        writeAllVideoSamples(videoExtractor, muxer, outVTrack);
+                // 3. Send EOS to encoder once decoder finishes
+                if (decoderDone && !encoderEosSent) {
+                    int encInIdx = audioEncoder.dequeueInputBuffer(2000L);
+                    if (encInIdx >= 0) {
+                        audioEncoder.queueInputBuffer(encInIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                        encoderEosSent = true;
+                        madeProgress = true;
                     }
-                } else if (encOutIdx >= 0) {
-                    ByteBuffer encOutBuf = audioEncoder.getOutputBuffer(encOutIdx);
-                    if (encOutBuf != null && encInfo.size > 0 && muxerStarted && outATrack >= 0
-                            && (encInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
-                        encOutBuf.position(encInfo.offset);
-                        encOutBuf.limit(encInfo.offset + encInfo.size);
-                        muxer.writeSampleData(outATrack, encOutBuf, encInfo);
-                    }
-                    audioEncoder.releaseOutputBuffer(encOutIdx, false);
-                    if ((encInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                        encoderDone = true;
-                    }
+                }
+
+                // 4. Always drain encoded AAC packets
+                Object[] state = drainAudioEncoderStep(audioEncoder, muxer, encInfo, videoExtractor, outVTrack, outATrack, muxerStarted);
+                outATrack = (Integer) state[0];
+                muxerStarted = (Boolean) state[1];
+                if ((Boolean) state[2]) {
+                    encoderDone = true;
+                    madeProgress = true;
+                }
+                if ((Boolean) state[3]) {
+                    madeProgress = true;
+                }
+
+                if (madeProgress) {
+                    lastProgressMs = System.currentTimeMillis();
+                } else if (System.currentTimeMillis() - lastProgressMs > 3000L) {
+                    // Watchdog: abort audio mix cleanly after 3s stall so passthrough fallback finishes immediately
+                    return false;
                 }
             }
 
@@ -1143,6 +1483,43 @@ public class VideoRenderEngine {
             try { if (audioEncoder != null) { audioEncoder.stop(); audioEncoder.release(); } } catch (Throwable ignored) {}
             try { if (muxer != null) { muxer.stop(); muxer.release(); } } catch (Throwable ignored) {}
         }
+    }
+
+    private static Object[] drainAudioEncoderStep(
+            MediaCodec audioEncoder,
+            MediaMuxer muxer,
+            MediaCodec.BufferInfo encInfo,
+            MediaExtractor videoExtractor,
+            int outVTrack,
+            int outATrack,
+            boolean muxerStarted
+    ) {
+        boolean reachedEos = false;
+        boolean activity = false;
+        int encOutIdx = audioEncoder.dequeueOutputBuffer(encInfo, 1000L);
+        if (encOutIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+            activity = true;
+            if (!muxerStarted) {
+                outATrack = muxer.addTrack(audioEncoder.getOutputFormat());
+                muxer.start();
+                muxerStarted = true;
+                writeAllVideoSamples(videoExtractor, muxer, outVTrack);
+            }
+        } else if (encOutIdx >= 0) {
+            activity = true;
+            ByteBuffer encOutBuf = audioEncoder.getOutputBuffer(encOutIdx);
+            if (encOutBuf != null && encInfo.size > 0 && muxerStarted && outATrack >= 0
+                    && (encInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                encOutBuf.position(encInfo.offset);
+                encOutBuf.limit(encInfo.offset + encInfo.size);
+                muxer.writeSampleData(outATrack, encOutBuf, encInfo);
+            }
+            audioEncoder.releaseOutputBuffer(encOutIdx, false);
+            if ((encInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                reachedEos = true;
+            }
+        }
+        return new Object[]{outATrack, muxerStarted, reachedEos, activity};
     }
 
     private static void writeAllVideoSamples(MediaExtractor videoExtractor, MediaMuxer muxer, int outVTrack) {
@@ -1168,15 +1545,19 @@ public class VideoRenderEngine {
             int[] videoTrackIndex,
             boolean[] muxerStarted
     ) {
+        int eosSpins = 0;
         while (true) {
-            int outIndex = encoder.dequeueOutputBuffer(bufferInfo, endOfStream ? 10000L : 0L);
+            int outIndex = encoder.dequeueOutputBuffer(bufferInfo, endOfStream ? 5000L : 0L);
             if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {
                 if (!endOfStream) break;
+                eosSpins++;
+                if (eosSpins > 300) break; // Never hang infinitely waiting for EOS
             } else if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 videoTrackIndex[0] = muxer.addTrack(encoder.getOutputFormat());
                 muxer.start();
                 muxerStarted[0] = true;
             } else if (outIndex >= 0) {
+                eosSpins = 0;
                 ByteBuffer encodedData = encoder.getOutputBuffer(outIndex);
                 if (encodedData != null && bufferInfo.size > 0 && muxerStarted[0] && videoTrackIndex[0] >= 0) {
                     encodedData.position(bufferInfo.offset);

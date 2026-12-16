@@ -102,19 +102,19 @@ jobs:
           set -e
           ./gradlew assembleDebug --no-daemon --stacktrace
           mkdir -p release_out
-          cp app/build/outputs/apk/debug/app-debug.apk release_out/ReelsCutterStudio-v1.0.0.apk
-          ls -lh release_out/ReelsCutterStudio-v1.0.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release_out/ReelsCutterStudio-v1.2.0.apk
+          ls -lh release_out/ReelsCutterStudio-v1.2.0.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ReelsCutterStudio-v1.0.0-APK
-          path: release_out/ReelsCutterStudio-v1.0.0.apk
+          name: ReelsCutterStudio-v1.2.0-APK
+          path: release_out/ReelsCutterStudio-v1.2.0.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-${{ github.run_number }}
-          name: Reels Cutter Studio v1.0.0
-          files: release_out/ReelsCutterStudio-v1.0.0.apk
+          tag_name: v1.2.0-${{ github.run_number }}
+          name: Reels Cutter Studio v1.2.0
+          files: release_out/ReelsCutterStudio-v1.2.0.apk
           generate_release_notes: true
