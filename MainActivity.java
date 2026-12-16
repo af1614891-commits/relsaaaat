@@ -36,10 +36,14 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     private static final int REQ_PICK_VIDEO = 101;
-    private static final String CURRENT_VERSION = "1.0.0";
+    private static final String CURRENT_VERSION = "1.1.0";
     private static final String PREFS_NAME = "reels_studio_prefs_v1";
     private static final String KEY_API = "saved_gemini_api_key";
     private static final String KEY_TRANSCRIPT = "saved_transcript_text";
+    private static final String KEY_LENGTH_MODE = "saved_reel_length_mode";
+
+    // Duration presets: 0 = Short (25-40s), 1 = Medium (40-60s), 2 = Long & Complete (55-90s, default)
+    private int selectedLengthMode = 2;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -54,6 +58,9 @@ public class MainActivity extends Activity {
     private TextView instantStatusText;
     private TextView instantDotsText;
     private EditText transcriptInput;
+    private Button lenShortBtn;
+    private Button lenMediumBtn;
+    private Button lenLongBtn;
     private Button extractBtn;
     private TextView statusBox;
     private TextView candidatesHeader;
@@ -100,7 +107,7 @@ public class MainActivity extends Activity {
         titleCol.addView(appTitle);
 
         TextView subTitle = new TextView(this);
-        subTitle.setText("إصدار 1.0.0 • النور الهادي • خطوط كوفي ونسخ • دمج صوتي");
+        subTitle.setText("إصدار 1.1.0 • النور الهادي • رندر سريع • ريلزات طويلة ومشبعة");
         subTitle.setTextColor(Color.parseColor("#34D399"));
         subTitle.setTextSize(12f);
         titleCol.addView(subTitle);
@@ -224,6 +231,47 @@ public class MainActivity extends Activity {
 
         addSpacer(inputCard, 12);
 
+        // Target Reel Length Selector Row
+        TextView lengthLabel = new TextView(this);
+        lengthLabel.setText("مدة الريلز المطلوبة من Gemini:");
+        lengthLabel.setTextColor(Color.parseColor("#CBD5E1"));
+        lengthLabel.setTextSize(13f);
+        inputCard.addView(lengthLabel);
+
+        addSpacer(inputCard, 6);
+
+        LinearLayout lengthRow = new LinearLayout(this);
+        lengthRow.setOrientation(LinearLayout.HORIZONTAL);
+        lengthRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        lenShortBtn = createLengthChipButton("قصير (25–40ث)");
+        lenMediumBtn = createLengthChipButton("متوسط (40–60ث)");
+        lenLongBtn = createLengthChipButton("طويل ومشبع (55–90ث)");
+
+        lenShortBtn.setOnClickListener(v -> setLengthMode(0));
+        lenMediumBtn.setOnClickListener(v -> setLengthMode(1));
+        lenLongBtn.setOnClickListener(v -> setLengthMode(2));
+
+        LinearLayout.LayoutParams chipLp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        chipLp1.leftMargin = dp(4);
+        lenShortBtn.setLayoutParams(chipLp1);
+
+        LinearLayout.LayoutParams chipLp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        chipLp2.leftMargin = dp(4);
+        chipLp2.rightMargin = dp(4);
+        lenMediumBtn.setLayoutParams(chipLp2);
+
+        LinearLayout.LayoutParams chipLp3 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.25f);
+        chipLp3.rightMargin = dp(4);
+        lenLongBtn.setLayoutParams(chipLp3);
+
+        lengthRow.addView(lenShortBtn);
+        lengthRow.addView(lenMediumBtn);
+        lengthRow.addView(lenLongBtn);
+        inputCard.addView(lengthRow);
+
+        addSpacer(inputCard, 12);
+
         extractBtn = createStyledButton("استخراج الفيديوهات عبر Gemini", "#F59E0B", "#111827");
         extractBtn.setOnClickListener(v -> runGeminiExtraction());
         inputCard.addView(extractBtn);
@@ -232,7 +280,7 @@ public class MainActivity extends Activity {
 
         // Status Card
         statusBox = new TextView(this);
-        statusBox.setText("جاهز: خطوط كوفي ونسخ مدمجة • توقيت وزني حسب الحروف • تظليل الآيات • دمج المؤثر الصوتي غير الموسيقي داخل MP4 • تبديل تلقائي بين إصدارات Gemini.");
+        statusBox.setText("جاهز: اختيار مقاطع طويلة مكتملة الفكرة (55–90 ثانية) + إمكانية تمديد أي مقطع +15 ثانية + رندر سريع بالهاردوير.");
         statusBox.setTextColor(Color.parseColor("#E2E8F0"));
         statusBox.setTextSize(13f);
         statusBox.setPadding(dp(14), dp(14), dp(14), dp(14));
@@ -287,7 +335,54 @@ public class MainActivity extends Activity {
 
         setContentView(scrollView);
         restoreSavedInputs();
+        updateLengthChipsVisuals();
         refreshButtonsState();
+    }
+
+    private void setLengthMode(int mode) {
+        selectedLengthMode = mode;
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putInt(KEY_LENGTH_MODE, mode).apply();
+        updateLengthChipsVisuals();
+    }
+
+    private int getMinTargetSec() {
+        if (selectedLengthMode == 0) return 25;
+        if (selectedLengthMode == 1) return 40;
+        return 55;
+    }
+
+    private int getMaxTargetSec() {
+        if (selectedLengthMode == 0) return 40;
+        if (selectedLengthMode == 1) return 60;
+        return 90;
+    }
+
+    private void updateLengthChipsVisuals() {
+        styleSingleLengthChip(lenShortBtn, selectedLengthMode == 0);
+        styleSingleLengthChip(lenMediumBtn, selectedLengthMode == 1);
+        styleSingleLengthChip(lenLongBtn, selectedLengthMode == 2);
+    }
+
+    private void styleSingleLengthChip(Button btn, boolean active) {
+        if (btn == null) return;
+        if (active) {
+            btn.setBackground(createRoundBg("#1B5E4B", "#34D399", 10));
+            btn.setTextColor(Color.WHITE);
+        } else {
+            btn.setBackground(createRoundBg("#0F172A", "#334155", 10));
+            btn.setTextColor(Color.parseColor("#94A3B8"));
+        }
+    }
+
+    private Button createLengthChipButton(String text) {
+        Button btn = new Button(this);
+        btn.setText(text);
+        btn.setAllCaps(false);
+        btn.setTextSize(11.5f);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setPadding(dp(6), dp(8), dp(6), dp(8));
+        return btn;
     }
 
     private void requestMediaPermissionsIfNeeded() {
@@ -310,6 +405,7 @@ public class MainActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String savedKey = prefs.getString(KEY_API, "");
         String savedText = prefs.getString(KEY_TRANSCRIPT, "");
+        selectedLengthMode = prefs.getInt(KEY_LENGTH_MODE, 2);
         if (savedKey != null && !savedKey.isEmpty()) {
             apiKeyInput.setText(savedKey);
         }
@@ -391,7 +487,9 @@ public class MainActivity extends Activity {
 
         isBusy = true;
         refreshButtonsState();
-        statusBox.setText("جاري الاستخراج عبر Gemini API...");
+        final int minSec = getMinTargetSec();
+        final int maxSec = getMaxTargetSec();
+        statusBox.setText("جاري استخراج مقاطع (" + minSec + "–" + maxSec + " ثانية) عبر Gemini API...");
         final String notes = transcriptInput.getText().toString();
         final long dur = videoDurationMs;
 
@@ -401,9 +499,16 @@ public class MainActivity extends Activity {
                     key,
                     notes,
                     dur,
+                    minSec,
+                    maxSec,
                     msg -> mainHandler.post(() -> statusBox.setText(msg))
             );
-            List<ReelModels.ReelCandidate> built = ReelModels.buildCandidatesFromGemini(outcome.suggestions, dur);
+            List<ReelModels.ReelCandidate> built = ReelModels.buildCandidatesFromGemini(
+                    outcome.suggestions,
+                    dur,
+                    minSec,
+                    maxSec
+            );
 
             mainHandler.post(() -> {
                 candidates.clear();
@@ -415,7 +520,7 @@ public class MainActivity extends Activity {
                             : outcome.errorMessage;
                     statusBox.setText(reason);
                 } else {
-                    statusBox.setText("تم استخراج " + built.size() + " مقاطع عبر Gemini بنجاح (بتوقيت وزني حسب الحروف).");
+                    statusBox.setText("تم استخراج " + built.size() + " مقاطع طويلة مكتملة المعنى (" + minSec + "–" + maxSec + " ثانية).");
                 }
                 isBusy = false;
                 refreshButtonsState();
@@ -437,7 +542,7 @@ public class MainActivity extends Activity {
         renderProgressBar.setProgress(0);
         resultsContainer.removeAllViews();
         resultsHeader.setVisibility(View.GONE);
-        statusBox.setText("جاري رندر " + chosen.size() + " مقطع مع الخطوط المدمجة ودمج المؤثر الصوتي...");
+        statusBox.setText("جاري رندر " + chosen.size() + " مقطع بالمحرك السريع مع الخطوط المدمجة ودمج المؤثر الصوتي...");
 
         final Uri videoUri = selectedVideoUri;
         executor.execute(() -> {
@@ -484,7 +589,7 @@ public class MainActivity extends Activity {
         candidatesHeader.setVisibility(View.VISIBLE);
         renderBtn.setVisibility(View.VISIBLE);
 
-        for (ReelModels.ReelCandidate item : candidates) {
+        for (final ReelModels.ReelCandidate item : candidates) {
             LinearLayout card = createCard();
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -509,12 +614,38 @@ public class MainActivity extends Activity {
             infoLp.leftMargin = dp(8);
             infoCol.setLayoutParams(infoLp);
 
-            TextView title = new TextView(this);
-            title.setText(item.id + " (" + ReelModels.formatTime(item.startMs) + " → " + ReelModels.formatTime(item.endMs) + ")");
+            LinearLayout topItemRow = new LinearLayout(this);
+            topItemRow.setOrientation(LinearLayout.HORIZONTAL);
+            topItemRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            long clipSec = Math.max(1L, (item.endMs - item.startMs) / 1000L);
+            final TextView title = new TextView(this);
+            title.setText(item.id + " (" + ReelModels.formatTime(item.startMs) + " → " + ReelModels.formatTime(item.endMs) + " • " + clipSec + "ث)");
             title.setTextColor(Color.WHITE);
-            title.setTextSize(14f);
+            title.setTextSize(13.5f);
             title.setTypeface(Typeface.DEFAULT_BOLD);
-            infoCol.addView(title);
+            title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            topItemRow.addView(title);
+
+            Button extendBtn = new Button(this);
+            extendBtn.setText("+15ث");
+            extendBtn.setAllCaps(false);
+            extendBtn.setTextSize(11f);
+            extendBtn.setTypeface(Typeface.DEFAULT_BOLD);
+            extendBtn.setTextColor(Color.parseColor("#34D399"));
+            extendBtn.setBackground(createRoundBg("#0F172A", "#34D399", 8));
+            extendBtn.setPadding(dp(8), dp(2), dp(8), dp(2));
+            extendBtn.setMinimumHeight(0);
+            extendBtn.setMinHeight(0);
+            extendBtn.setOnClickListener(v -> {
+                long maxDur = videoDurationMs > 0L ? videoDurationMs : (item.endMs + 60_000L);
+                item.extendEndByMs(15_000L, maxDur);
+                long updatedSec = Math.max(1L, (item.endMs - item.startMs) / 1000L);
+                title.setText(item.id + " (" + ReelModels.formatTime(item.startMs) + " → " + ReelModels.formatTime(item.endMs) + " • " + updatedSec + "ث)");
+            });
+            topItemRow.addView(extendBtn);
+
+            infoCol.addView(topItemRow);
 
             TextView reason = new TextView(this);
             reason.setText("ملاءمة الريلز: " + item.score + "% • " + item.reason);

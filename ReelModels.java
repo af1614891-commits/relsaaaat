@@ -56,12 +56,12 @@ public class ReelModels {
 
     public static class ReelCandidate {
         public final String id;
-        public final long startMs;
-        public final long endMs;
+        public long startMs;
+        public long endMs;
         public final int score;
         public final String reason;
         public final String captionText;
-        public final List<CaptionChunk> chunks;
+        public List<CaptionChunk> chunks;
         public boolean selected;
 
         public ReelCandidate(
@@ -82,6 +82,14 @@ public class ReelModels {
             this.captionText = captionText;
             this.chunks = chunks;
             this.selected = selected;
+        }
+
+        public void extendEndByMs(long extraMs, long maxVideoDurationMs) {
+            long newEnd = Math.min(maxVideoDurationMs, this.endMs + extraMs);
+            if (newEnd > this.endMs) {
+                this.endMs = newEnd;
+                this.chunks = buildChunks(this.captionText, this.startMs, this.endMs);
+            }
         }
     }
 
@@ -307,27 +315,44 @@ public class ReelModels {
             List<GeminiSuggestion> suggestions,
             long durationMs
     ) {
+        return buildCandidatesFromGemini(suggestions, durationMs, 55, 90);
+    }
+
+    public static List<ReelCandidate> buildCandidatesFromGemini(
+            List<GeminiSuggestion> suggestions,
+            long durationMs,
+            int minTargetSec,
+            int maxTargetSec
+    ) {
         List<ReelCandidate> list = new ArrayList<>();
         if (suggestions == null || suggestions.isEmpty()) return list;
 
         long safeDuration = Math.max(15_000L, durationMs);
+        long minClipMs = Math.min(safeDuration, Math.max(15_000L, minTargetSec * 1000L));
+        long maxClipMs = Math.min(safeDuration, Math.max(minClipMs + 5_000L, maxTargetSec * 1000L));
+        long idealClipMs = Math.min(safeDuration, (minClipMs + maxClipMs) / 2L);
+
         int count = Math.min(4, suggestions.size());
-        long fallbackSliceMs = Math.max(15_000L, Math.min(45_000L, safeDuration / count));
+        long fallbackSliceMs = Math.max(minClipMs, Math.min(idealClipMs, safeDuration / count));
 
         for (int i = 0; i < count; i++) {
             GeminiSuggestion s = suggestions.get(i);
             long start;
             long end;
             if (s.endMs > s.startMs && s.startMs >= 0L) {
-                start = Math.min(Math.max(0L, safeDuration - 5_000L), s.startMs);
+                start = Math.min(Math.max(0L, safeDuration - minClipMs), s.startMs);
                 end = Math.min(safeDuration, s.endMs);
-                if (end - start < 4_000L) {
-                    end = Math.min(safeDuration, start + 25_000L);
+                // Enforce minimum target reel duration so Gemini clips are never too short
+                if (end - start < minClipMs) {
+                    end = Math.min(safeDuration, start + minClipMs);
+                    if (end - start < minClipMs && start > 0L) {
+                        start = Math.max(0L, end - minClipMs);
+                    }
                 }
             } else {
-                long maxStart = Math.max(0L, safeDuration - 10_000L);
+                long maxStart = Math.max(0L, safeDuration - minClipMs);
                 start = Math.min(maxStart, i * fallbackSliceMs);
-                end = Math.min(safeDuration, start + fallbackSliceMs);
+                end = Math.min(safeDuration, start + idealClipMs);
             }
 
             String reason = (s.reason == null || s.reason.trim().isEmpty())

@@ -104,6 +104,18 @@ public class GeminiReelAssistant {
             long durationMs,
             StatusListener statusListener
     ) {
+        return suggestReelSegments(context, apiKey, transcriptOrNotes, durationMs, 55, 90, statusListener);
+    }
+
+    public static ReelModels.GeminiExtractionResult suggestReelSegments(
+            Context context,
+            String apiKey,
+            String transcriptOrNotes,
+            long durationMs,
+            int minTargetSec,
+            int maxTargetSec,
+            StatusListener statusListener
+    ) {
         if (apiKey == null || apiKey.trim().isEmpty()) {
             return new ReelModels.GeminiExtractionResult(new ArrayList<>(), "يرجى لصق مفتاح Gemini API أولاً.");
         }
@@ -114,18 +126,24 @@ public class GeminiReelAssistant {
             return new ReelModels.GeminiExtractionResult(new ArrayList<>(), "يرجى إدخال نص تفريغ أو نقاط الفيديو أولاً.");
         }
 
+        int safeMinSec = (int) Math.min(durationSec, Math.max(15, minTargetSec));
+        int safeMaxSec = (int) Math.min(durationSec, Math.max(safeMinSec + 10, maxTargetSec));
+        int idealSec = (safeMinSec + safeMaxSec) / 2;
+
         String trimmedNotes = notes.length() > 14000 ? notes.substring(0, 14000) : notes;
 
-        String prompt = "أنت مساعد لتحرير مقاطع Reels قصيرة بأسلوب النور الهادي (Warm Editorial).\n"
+        String prompt = "أنت مساعد خبير لتحرير مقاطع Reels عمودية بأسلوب النور الهادي (Warm Editorial).\n"
                 + "مدة الفيديو الكلية: " + durationSec + " ثانية.\n"
                 + "النص أو التفريغ الزمني المدخل:\n" + trimmedNotes + "\n\n"
-                + "اختر أفضل 1 إلى 4 مقاطع مكتملة المعنى تصلح كـ Reel قصير (مدة كل مقطع من 15 إلى 60 ثانية).\n"
-                + "أعد JSON فقط بصيغة كائن يحتوي على مصفوفة \"reels\" أو مصفوفة مباشرة، وكل عنصر يحتوي على:\n"
+                + "المطلوب بدقة:\n"
+                + "1. استخرج أفضل 1 إلى 4 مقاطع دسمة ومكتملة الفكرة والقصة (تبدأ بجملة جاذبة، وتستوفي الشرح أو الدليل أو الحديث بالكامل، وتنتهي بخاتمة واضحة دون بتر).\n"
+                + "2. الطول الإلزامي لكل مقطع: يجب أن تتراوح مدة كل مقطع بين " + safeMinSec + " ثانية كحد أدنى و " + safeMaxSec + " ثانية كحد أقصى (المدة المثالية حوالي " + idealSec + " ثانية). لا تختر مقاطع قصيرة أقل من " + safeMinSec + " ثانية طالما مدة الفيديو تسمح بذلك، بل ادمج الجمل المترابطة في نفس الموضوع لتكوين ريل طويل ومُشبع.\n"
+                + "3. أعد JSON فقط بصيغة كائن يحتوي على مصفوفة \"reels\" أو مصفوفة مباشرة، وكل عنصر يحتوي على:\n"
                 + "- \"index\": رقم المقطع (1 إلى 4)\n"
-                + "- \"startSec\": وقت البداية بالثواني (رقم مستخرج من التوقيت [mm:ss] في النص إن وجد، وإلا 0)\n"
-                + "- \"endSec\": وقت النهاية بالثواني (رقم مستخرج من التوقيت [mm:ss] في النص إن وجد، وإلا startSec + 30)\n"
-                + "- \"reason\": سبب قصير باللغة العربية لاختيار المقطع\n"
-                + "- \"captionText\": نص عربي واضح ومضبوط مناسب للتقسيم إلى مجموعات 2 إلى 4 كلمات (واحفظ الآيات القرآنية بين «...» أو ﴿...﴾ إن وجدت)";
+                + "- \"startSec\": وقت البداية بالثواني (رقم مستخرج بدقة من التوقيت [mm:ss] في النص إن وجد، وإلا 0)\n"
+                + "- \"endSec\": وقت النهاية بالثواني (بحيث يكون endSec - startSec بين " + safeMinSec + " و " + safeMaxSec + " ثانية، أو startSec + " + idealSec + " إن لم توجد توقيتات)\n"
+                + "- \"reason\": سبب قصير باللغة العربية يوضح الفكرة الكاملة للمقطع\n"
+                + "- \"captionText\": النص العربي الكامل للمقطع المختار مضبوطاً ومناسباً للتقسيم إلى مجموعات 2 إلى 4 كلمات (واحفظ الآيات القرآنية بين «...» أو ﴿...﴾ إن وجدت)";
 
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String lastGood = prefs.getString(KEY_LAST_MODEL, "");
