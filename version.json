@@ -1,4 +1,4 @@
 {
-  "version": "1.2.6",
-  "releaseNotes": "Replaced TypefaceSpan with StyleSpan for broad API compatibility and streamlined plain console build output."
+  "version": "1.2.7",
+  "releaseNotes": "Escaped all regex backslashes (\\s, \\[, \\], \\(, \\), \\:, \\-) properly inside Java string literals across all source files."
 }
